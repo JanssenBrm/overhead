@@ -12,6 +12,7 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
+#include "stb_image.h"
 
 static const char *TAG = "foto";
 #define IN_MAX (256 * 1024)
@@ -61,6 +62,26 @@ static void forget(slot_t *s)
     s->src[0] = 0;
 }
 
+// Uitpakken in software (stb_image): voor "progressive" jpg's, zoals die van Planespotters.net.
+// Zelfde pixelformaat als de hardwaredecoder en het scherm: RGB565, rood in de hoogste bits.
+static bool soft_decode(slot_t *s, size_t len)
+{
+    int w, h, ch;
+    uint8_t *rgb = stbi_load_from_memory(pin, (int)len, &w, &h, &ch, 3);
+    if (!rgb) { ESP_LOGW(TAG, "software: %s", stbi_failure_reason()); return false; }
+    bool ok = (size_t)w * h * 2 <= s->cap && w <= APP_W && h <= APP_H;
+    if (ok) {
+        uint16_t *out = (uint16_t *)s->px;
+        for (size_t i = 0, n = (size_t)w * h; i < n; i++) {
+            const uint8_t *p = rgb + i * 3;
+            out[i] = (uint16_t)(((p[0] >> 3) << 11) | ((p[1] >> 2) << 5) | (p[2] >> 3));
+        }
+        s->w = w; s->h = h; s->stride = w;
+    }
+    stbi_image_free(rgb);
+    return ok;
+}
+
 // Zoekt de foto (al in het geheugen, of ophalen en uitpakken). NULL als het niet lukt.
 static slot_t *get(const char *src)
 {
@@ -74,7 +95,13 @@ static slot_t *get(const char *src)
     if (!pin || !s->px) { ESP_LOGW(TAG, "geen geheugen"); return NULL; }
     size_t len = download(src);
     if (!len) return NULL;
-    if (display_decode(pin, len, s->px, s->cap, &s->w, &s->h, &s->stride) != ESP_OK) {
+    // "Progressive" jpg (SOF2-marker): de hardwaredecoder kan die niet lezen, meteen in software
+    bool prog = false;
+    for (size_t i = 0; i + 1 < len && !(pin[i] == 0xFF && pin[i + 1] == 0xDA); i++)
+        if (pin[i] == 0xFF && pin[i + 1] == 0xC2) { prog = true; break; }
+    bool ok = prog ? soft_decode(s, len)
+                   : display_decode(pin, len, s->px, s->cap, &s->w, &s->h, &s->stride) == ESP_OK || soft_decode(s, len);
+    if (!ok) {
         ESP_LOGW(TAG, "kon de foto niet uitpakken");
         return NULL;
     }

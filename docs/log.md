@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-04
+* **Update**: Firmware 1.5.1: Planespotters photos are progressive JPEGs, which the P4 hardware decoder rejects ("Only baseline-DCT is supported", seen on the screen); decoded in software with stb_image (public domain) instead. Grey placeholder boxes removed.
 * **Update**: Photos to scale on the overview (like the website): firmware 1.5.0 scales and centre-crops (`,1` in `X-Photos`).
 * **Update**: Photo cards without QR codes: tap the photographer credit for a source page with the QR (`pagina=b<hex>`); overview grid now 4 × 2.
 * **Update**: Photo view (`weergave=foto`, now the default) on the overview: grid of Planespotters.net thumbnails, `X-Photos` header, firmware 1.4.0 (see `/api/frame.md`).

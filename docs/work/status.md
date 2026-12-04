@@ -6,13 +6,13 @@ tags: [work, status]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 ---
 # State (2026-12-04)
-- Website + API live on Vercel; firmware **1.5.0** published for rev1 and rev3 (photos on the overview and the detail page).
+- Website + API live on Vercel; firmware **1.5.1** published for rev1 and rev3 (photos on the overview and the detail page).
 - Docs bundle created (this directory).
 
 # Open issues
-- Firmware 1.3.0–1.5.0 photo overlay is built but **not yet verified on hardware**: check the hardware JPEG decoder
-  accepts Planespotters thumbnails (baseline JPEG; progressive would fail and leave the drawing) and the stride
-  calculation in `display_decode` (log line `foto WxH`).
+- Firmware 1.3.0–1.5.0 photo overlay is built but **not yet verified on hardware**: 1.5.0 on the screen showed the
+  thumbnails are progressive JPEGs (hardware decoder refuses them); 1.5.1 decodes them with stb_image. Still to verify
+  on the screen: photos appear, decode time, colours (log line `foto WxH`).
 
 # Resolved
 - **Black screen after replugging power** (fixed by firmware 1.2.2, verified 2026-11-28).

@@ -255,7 +255,6 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
   const cx = x + it.w / 2;
   const iy = imgTop + rowImgH - it.img.h, ix = cx - it.img.w / 2;
   if (it.img.kind === "photo") {
-    out.push(`<rect x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" fill="${theme.ink}" fill-opacity="0.05"/>`);
     out.push(bigImage(null, it.a, { x: ix + it.img.w * 0.06, y: iy + it.img.h * 0.1, w: it.img.w * 0.88, h: it.img.h * 0.8 }));
   } else if (it.img.kind === "paint") out.push(`<image x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" href="${it.uri}" filter="url(#sh)" preserveAspectRatio="xMidYMid meet"/>`);
   else out.push(`<g filter="url(#sh)"><svg x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" viewBox="${it.img.viewBox}" overflow="visible">${it.img.inner}</svg></g>`);
@@ -771,7 +770,6 @@ function photoBlock(c, a, ph, box) {
   const { u, theme } = c;
   const x = Math.round(box.x + (box.w - ph.w) / 2), y = Math.round(box.y);
   const out = [];
-  out.push(`<rect x="${x}" y="${y}" width="${ph.w}" height="${ph.h}" fill="${theme.ink}" fill-opacity="0.05"/>`);
   out.push(bigImage(c, a, { x: x + 20 * u, y: y + 20 * u, w: ph.w - 40 * u, h: ph.h - 40 * u }));
   out.push(creditLine(c, a, ph, x, y + ph.h + 26 * u, ph.w, 14 * u));
   c.photos.push({ x, y, w: ph.w, h: ph.h, src: ph.src, link: ph.link });
@@ -829,7 +827,6 @@ async function photoGrid(c, parts, area) {
     c.hs.push({ id: a.hex, x, y: cy, w: cardW, h: cardH });
     const b = badge(a, a.sp);
     if (b) parts.push(`<rect x="${x - 3}" y="${cy - 3}" width="${PW + 6}" height="${PH + 6}" rx="4" fill="${b.color}"/>`);
-    parts.push(`<rect x="${x}" y="${cy}" width="${PW}" height="${PH}" fill="${theme.ink}" fill-opacity="0.05"/>`);
     parts.push(bigImage(c, a, { x: x + 10, y: cy + 12, w: PW - 20, h: PH - 24 }));
     if (fits) c.photos.push({ x: x + Math.round((PW - sm.w) / 2), y: cy + Math.round((PH - sm.h) / 2), w: sm.w, h: sm.h, src: sm.src, link: ph.link });
     let ty = cy + PH + 6;

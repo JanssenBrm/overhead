@@ -384,5 +384,5 @@ void app_main(void)
     } else {
         show_setup();
     }
-    xTaskCreate(frame_task, "frame", 8192, NULL, 5, &frame_handle);
+    xTaskCreate(frame_task, "frame", 16384, NULL, 5, &frame_handle); // ruim: ook foto's uitpakken
 }
