@@ -189,7 +189,12 @@ function measure(a, k, u, maxCap, theme) {
   const minW = 46 * u;
   const imgW = Math.max(minW, sp.len * k);
   let img;
-  if (a.cut) img = { kind: "paint", w: imgW, h: (imgW * a.cut.h) / a.cut.w };
+  if (a.photo) {
+    // Zoals op de website: het toestel vult ± 75% van de fotobreedte, foto 3:2 en bijgesneden tot het vak vol is.
+    // Nooit groter dan de grote foto van Planespotters (420 px): het scherm vergroot niet.
+    const pw = Math.round(Math.min(a.photo.w || 420, Math.max(70 * u, imgW / 0.75)));
+    img = { kind: "photo", w: pw, h: Math.round(pw / 1.5) };
+  } else if (a.cut) img = { kind: "paint", w: imgW, h: (imgW * a.cut.h) / a.cut.w };
   else {
     const kk = Math.max(k, minW / sp.len);
     const il = illustration(a, sp, kk);
@@ -204,9 +209,10 @@ function measure(a, k, u, maxCap, theme) {
   const name = a.callsign || a.reg || String(a.hex).toUpperCase();
   lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
   lines.push({ kind: "text", text: sp.model, font: "sans500", size: fs, color: theme.ink });
-  lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
+  // Met foto's: kortere onderschrift (route en richting staan op de detailkaart), zodat de foto's groter kunnen
+  if (!a.photo) lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
   // Waar moet ik kijken
-  if (a.bearing != null && a.dist != null) {
+  if (a.bearing != null && a.dist != null && !a.photo) {
     const over = a.dist < 2.5, ap = approach(a);
     let st = "";
     if (over) st = "recht boven";
@@ -226,6 +232,10 @@ function measure(a, k, u, maxCap, theme) {
   const pillW = textW(tl, "sans500", fs * 0.88) + fs * 1.55;
   const altW = alt ? textW(alt, "mono400", fs * 0.92) + fs * 0.45 : 0;
   lines.push({ kind: "meta", h: fs * 1.45, w: altW + pillW, alt, altW, tk, tl, pillW, fs });
+  if (a.photo) {
+    const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
+    lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
+  }
   const lh = (l) => (l.kind === "text" ? l.size * 1.3 : l.h + fs * 0.15);
   const capH = lines.reduce((t, l) => t + lh(l), 0);
   const capW = Math.max(...lines.map((l) => (l.kind === "text" ? textW(l.text, l.font, l.size) + (l.letter || 0) * l.text.length : l.w)));
@@ -244,7 +254,10 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
   const out = [];
   const cx = x + it.w / 2;
   const iy = imgTop + rowImgH - it.img.h, ix = cx - it.img.w / 2;
-  if (it.img.kind === "paint") out.push(`<image x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" href="${it.uri}" filter="url(#sh)" preserveAspectRatio="xMidYMid meet"/>`);
+  if (it.img.kind === "photo") {
+    out.push(`<rect x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" fill="${theme.ink}" fill-opacity="0.05"/>`);
+    out.push(bigImage(null, it.a, { x: ix + it.img.w * 0.06, y: iy + it.img.h * 0.1, w: it.img.w * 0.88, h: it.img.h * 0.8 }));
+  } else if (it.img.kind === "paint") out.push(`<image x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" href="${it.uri}" filter="url(#sh)" preserveAspectRatio="xMidYMid meet"/>`);
   else out.push(`<g filter="url(#sh)"><svg x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" viewBox="${it.img.viewBox}" overflow="visible">${it.img.inner}</svg></g>`);
   let y = imgTop + rowImgH + it.gap;
   for (const l of it.lines) {
@@ -265,6 +278,12 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       let tx = x0 + l.roseW + fs * 0.35;
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
+    } else if (l.kind === "credit") {
+      const x0 = cx - l.w / 2, mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
+      for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x0 + qx * q)}" y="${n(top + qy * q)}" width="${n(3 * q)}" height="${n(3 * q)}" fill="none" stroke="${theme.muted}" stroke-width="${n(q * 0.9)}"/>`);
+      out.push(`<rect x="${n(x0 + 4.6 * q)}" y="${n(top + 4.6 * q)}" width="${n(1.8 * q)}" height="${n(1.8 * q)}" fill="${theme.muted}"/>`);
+      out.push(`<text x="${n(x0 + l.cfs * 1.35)}" y="${n(mid + l.cfs * 0.34)}" ${fontAttrs("sans400")} font-size="${n(l.cfs)}" fill="${theme.muted}">${esc(l.text)}</text>`);
+      it.creditBox = { x: x0, y, w: l.w, h: l.h };
     } else if (l.kind === "meta") {
       const fs = l.fs, x0 = cx - l.w / 2, mid = y + l.h / 2;
       if (l.alt) out.push(`<text x="${n(x0)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.92)}" fill="${theme.muted}">${esc(l.alt)}</text>`);
@@ -409,8 +428,17 @@ async function pageOverview(c) {
   const band = c.decor === "straat" ? bandHeight(u) : 0; // ruimte voor de straat onderaan
   const area = { x: pad, y: pad + headerH, w: W - pad * 2, h: H - pad * 2 - headerH - Math.max(0, band - pad * 0.6) };
 
+  // Foto's op schaal (zoals de website) kan vanaf firmware 1.5.0: die verkleint en snijdt bij. 1.4.x: het rooster.
+  const scaled = c.view === "foto" && (!c.q._fw || vcmp(c.q._fw, "1.5.0") >= 0);
+  if (scaled) {
+    const some = list.slice(0, 30), shots = await Promise.all(some.map((a) => photoFor(a.hex)));
+    some.forEach((a, i) => {
+      const p = shots[i];
+      if (p && (p.src || p.small)) a.photo = { ...(p.src ? p : p.small), small: p.small, link: p.link, by: p.by };
+    });
+  }
   let best = null;
-  if (order.length && c.view !== "foto") {
+  if (order.length && (c.view !== "foto" || scaled)) {
     let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len;
     for (let i = 0; i < 14; i++) {
       const mid = (lo + hi) / 2;
@@ -444,10 +472,10 @@ async function pageOverview(c) {
   if (c.data.error) {
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2)}" text-anchor="middle" ${fontAttrs("sans600")} font-size="${n(22 * u)}" fill="${theme.ink}">Geen verbinding met de bronnen</text>`);
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2 + 28 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(15 * u)}" fill="${theme.muted}">We proberen het zo opnieuw.</text>`);
-  } else if (!list.length || (!best && c.view !== "foto")) {
+  } else if (!list.length || (!best && (c.view !== "foto" || scaled))) {
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2)}" text-anchor="middle" ${fontAttrs("sans600")} font-size="${n(22 * u)}" fill="${theme.ink}">Een lege hemel</text>`);
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2 + 28 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(15 * u)}" fill="${theme.muted}">Niets binnen ${radius} km. Over een minuut kijken we opnieuw.</text>`);
-  } else if (c.view === "foto") {
+  } else if (c.view === "foto" && !scaled) {
     await photoGrid(c, parts, area);
   } else {
     let y = area.y + (area.h - best.total) / 2;
@@ -457,6 +485,14 @@ async function pageOverview(c) {
         if (it.img.kind === "paint") it.uri = it.a.uri;
         parts.push(drawItem(it, x, y, r.imgH, theme));
         c.hs.push({ id: it.a.hex, x, y, w: it.w, h: r.imgH + r.capH });
+        if (it.img.kind === "photo") {
+          // Het scherm zet de foto erin: kleinste bron die groot genoeg is, bijgesneden tot het vak vol is
+          const p = it.a.photo, ix = Math.round(x + it.w / 2 - it.img.w / 2), iy = Math.round(y + r.imgH - it.img.h);
+          const src = p.small && p.small.w >= it.img.w && p.small.h >= it.img.h ? p.small.src : p.src;
+          c.photos.push({ x: ix, y: iy, w: it.img.w, h: it.img.h, src, link: p.link, cover: true });
+          const cb = it.creditBox;
+          if (cb) c.hs.unshift({ id: `@b${it.a.hex}`, x: cb.x - 6, y: cb.y - 6, w: cb.w + 12, h: cb.h + 12 });
+        }
         x += it.w + best.gx;
       }
       y += r.imgH + r.capH + best.gy;
@@ -1034,7 +1070,7 @@ export default async function handler(req, res) {
     // Foto die het scherm (of de browser) zelf op x,y zet: "x,y,w,h;https://..." (zie lib/photos.js)
     // X-Photos: alle foto's, gescheiden door "|" (firmware 1.4.0+); X-Photo: alleen de eerste (firmware 1.3.x, detail)
     if (out.photos?.length) {
-      const one = (p) => `${p.x},${p.y},${p.w},${p.h};${p.src}`;
+      const one = (p) => `${p.x},${p.y},${p.w},${p.h}${p.cover ? ",1" : ""};${p.src}`;
       res.setHeader("X-Photos", out.photos.map(one).join("|"));
       res.setHeader("X-Photo-Links", out.photos.map((p) => p.link).join("|"));
       if (out.page === "detail") {

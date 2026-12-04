@@ -1,14 +1,17 @@
 // Foto's van Planespotters.net op het overzicht en de detailkaart.
-// De server zegt via "X-Photos: x,y,w,h;https://...|x,y,w,h;https://..." welke foto's waar mogen (of, voor
+// De server zegt via "X-Photos: x,y,w,h[,1];https://...|..." welke foto's waar mogen (of, voor
 // oudere servers, X-Photo met één foto). Volgens de voorwaarden van Planespotters haalt het scherm de foto's zelf
 // op, toont het ze ongewijzigd en houdt het ze alleen in het geheugen zolang ze op het scherm staan.
 // Lukt een foto niet, dan blijft daar de tekening van de server staan.
+// ",1" achter de plek: de foto verkleinen en bijsnijden tot het vak vol is (zoals object-fit: cover op de website),
+// zodat de foto's op schaal van de toestellen staan.
 #include <string.h>
 #include <stdio.h>
 #include "app.h"
 #include "esp_log.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 
 static const char *TAG = "foto";
 #define IN_MAX (256 * 1024)
@@ -80,21 +83,60 @@ static slot_t *get(const char *src)
     return s;
 }
 
+// Foto verkleinen en bijsnijden tot w x h vol is (midden van de foto). Elke doelpixel is het gemiddelde van
+// de bronpixels eronder, zodat verkleinen niet korrelig wordt.
+static uint16_t *scratch;
+static const uint16_t *cover(const slot_t *s, int w, int h)
+{
+    if (!scratch) scratch = heap_caps_malloc(OUT_MAX, MALLOC_CAP_SPIRAM);
+    if (!scratch || (size_t)w * h * 2 > OUT_MAX) return NULL;
+    // schaal = max(w / bw, h / bh), in 1/65536 bronpixels per doelpixel
+    int64_t sx = ((int64_t)s->w << 16) / w, sy = ((int64_t)s->h << 16) / h;
+    int64_t st = sx < sy ? sx : sy;
+    int64_t ox = (((int64_t)s->w << 16) - st * w) / 2, oy = (((int64_t)s->h << 16) - st * h) / 2;
+    const uint16_t *src = (const uint16_t *)s->px;
+    for (int dy = 0; dy < h; dy++) {
+        int y0 = (oy + st * dy) >> 16, y1 = (oy + st * (dy + 1)) >> 16;
+        if (y1 <= y0) y1 = y0 + 1;
+        if (y1 > s->h) y1 = s->h;
+        for (int dx = 0; dx < w; dx++) {
+            int x0 = (ox + st * dx) >> 16, x1 = (ox + st * (dx + 1)) >> 16;
+            if (x1 <= x0) x1 = x0 + 1;
+            if (x1 > s->w) x1 = s->w;
+            uint32_t a = 0, b = 0, c = 0, n = 0;
+            for (int yy = y0; yy < y1; yy++) {
+                const uint16_t *row = src + yy * s->stride;
+                for (int xx = x0; xx < x1; xx++) {
+                    uint16_t v = row[xx];
+                    a += v >> 11; b += (v >> 5) & 63; c += v & 31; n++;
+                }
+            }
+            scratch[dy * w + dx] = n ? (uint16_t)(((a / n) << 11) | ((b / n) << 5) | (c / n)) : 0;
+        }
+    }
+    return scratch;
+}
+
 static void show_one(const char *e, size_t n)
 {
     char buf[300];
     if (n >= sizeof(buf)) return;
     memcpy(buf, e, n);
     buf[n] = 0;
-    int x, y, w, h;
+    int x, y, w, h, fill = 0;
     char *semi = strchr(buf, ';');
-    if (!semi || sscanf(buf, "%d,%d,%d,%d", &x, &y, &w, &h) != 4 || strncmp(semi + 1, "https://", 8)) return;
+    if (!semi || sscanf(buf, "%d,%d,%d,%d,%d", &x, &y, &w, &h, &fill) < 4 || strncmp(semi + 1, "https://", 8)) return;
     const char *src = semi + 1;
     if (strlen(src) >= sizeof(slots[0].src)) return;
     slot_t *s = get(src);
     if (!s) return;
     s->used = true;
-    // Niet verkleinen of bijsnijden: alleen tonen als hij in de voorziene plek past
+    if (fill == 1 && w > 0 && h > 0) {
+        const uint16_t *px = cover(s, w, h);
+        if (px) display_blit(px, w, w, h, x, y);
+        return;
+    }
+    // Anders ongewijzigd: alleen tonen als hij in de voorziene plek past
     if (s->w > w || s->h > h) { ESP_LOGW(TAG, "foto past niet (%dx%d in %dx%d)", s->w, s->h, w, h); return; }
     display_blit((const uint16_t *)s->px, s->stride, s->w, s->h, x + (w - s->w) / 2, y + (h - s->h) / 2);
 }
