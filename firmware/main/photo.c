@@ -1,7 +1,8 @@
-// Foto's van Planespotters.net op de detailpagina.
-// De server zegt via "X-Photo: x,y,w,h;https://..." welke foto waar mag. Volgens de voorwaarden van Planespotters
-// haalt het scherm de foto zelf op, toont hij hem ongewijzigd en bewaart hij hem niet: alleen in het geheugen
-// zolang hij op het scherm staat. Lukt het niet, dan blijft de tekening van de server staan.
+// Foto's van Planespotters.net op het overzicht en de detailkaart.
+// De server zegt via "X-Photos: x,y,w,h;https://...|x,y,w,h;https://..." welke foto's waar mogen (of, voor
+// oudere servers, X-Photo met één foto). Volgens de voorwaarden van Planespotters haalt het scherm de foto's zelf
+// op, toont het ze ongewijzigd en houdt het ze alleen in het geheugen zolang ze op het scherm staan.
+// Lukt een foto niet, dan blijft daar de tekening van de server staan.
 #include <string.h>
 #include <stdio.h>
 #include "app.h"
@@ -12,11 +13,19 @@
 static const char *TAG = "foto";
 #define IN_MAX (256 * 1024)
 #define OUT_MAX (640 * 480 * 2)
+#define SLOTS 8
 
-static uint8_t *pin, *pout;
-static size_t pin_cap, pout_cap;
-static char cur[320];          // foto die nu in pout staat ("" = geen)
-static int cw, chh, cstride;
+typedef struct {
+    char src[256];       // "" = vrij
+    uint8_t *px;         // uitgepakte pixels (RGB565)
+    size_t cap;
+    int w, h, stride;
+    bool used;           // staat op het huidige beeld
+} slot_t;
+
+static slot_t slots[SLOTS];
+static uint8_t *pin;
+static size_t pin_cap;
 
 static size_t download(const char *url)
 {
@@ -43,33 +52,61 @@ static size_t download(const char *url)
     return got;
 }
 
+static void forget(slot_t *s)
+{
+    if (s->src[0] && s->px) memset(s->px, 0, s->cap); // niet meer op het scherm: ook niet meer bijhouden
+    s->src[0] = 0;
+}
+
+// Zoekt de foto (al in het geheugen, of ophalen en uitpakken). NULL als het niet lukt.
+static slot_t *get(const char *src)
+{
+    for (int i = 0; i < SLOTS; i++) if (!strcmp(slots[i].src, src)) return &slots[i];
+    slot_t *s = NULL;
+    for (int i = 0; i < SLOTS && !s; i++) if (!slots[i].src[0]) s = &slots[i];
+    for (int i = 0; i < SLOTS && !s; i++) if (!slots[i].used) { forget(&slots[i]); s = &slots[i]; }
+    if (!s) return NULL;
+    if (!pin) pin = display_alloc(IN_MAX, true, &pin_cap);
+    if (!s->px) s->px = display_alloc(OUT_MAX, false, &s->cap);
+    if (!pin || !s->px) { ESP_LOGW(TAG, "geen geheugen"); return NULL; }
+    size_t len = download(src);
+    if (!len) return NULL;
+    if (display_decode(pin, len, s->px, s->cap, &s->w, &s->h, &s->stride) != ESP_OK) {
+        ESP_LOGW(TAG, "kon de foto niet uitpakken");
+        return NULL;
+    }
+    strlcpy(s->src, src, sizeof(s->src));
+    ESP_LOGI(TAG, "foto %dx%d (%u bytes)", s->w, s->h, (unsigned)len);
+    return s;
+}
+
+static void show_one(const char *e, size_t n)
+{
+    char buf[300];
+    if (n >= sizeof(buf)) return;
+    memcpy(buf, e, n);
+    buf[n] = 0;
+    int x, y, w, h;
+    char *semi = strchr(buf, ';');
+    if (!semi || sscanf(buf, "%d,%d,%d,%d", &x, &y, &w, &h) != 4 || strncmp(semi + 1, "https://", 8)) return;
+    const char *src = semi + 1;
+    if (strlen(src) >= sizeof(slots[0].src)) return;
+    slot_t *s = get(src);
+    if (!s) return;
+    s->used = true;
+    // Niet verkleinen of bijsnijden: alleen tonen als hij in de voorziene plek past
+    if (s->w > w || s->h > h) { ESP_LOGW(TAG, "foto past niet (%dx%d in %dx%d)", s->w, s->h, w, h); return; }
+    display_blit((const uint16_t *)s->px, s->stride, s->w, s->h, x + (w - s->w) / 2, y + (h - s->h) / 2);
+}
+
 void photo_show(const char *hdr)
 {
-    if (!hdr || !hdr[0]) {
-        if (cur[0] && pout) memset(pout, 0, pout_cap); // niet meer op het scherm: ook niet meer bijhouden
-        cur[0] = 0;
-        return;
+    for (int i = 0; i < SLOTS; i++) slots[i].used = false;
+    for (const char *p = hdr; p && *p;) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        show_one(p, n);
+        p = bar ? bar + 1 : NULL;
     }
-    int x, y, w, h;
-    const char *semi = strchr(hdr, ';');
-    if (!semi || sscanf(hdr, "%d,%d,%d,%d", &x, &y, &w, &h) != 4 || strncmp(semi + 1, "https://", 8)) return;
-    const char *src = semi + 1;
-    if (strlen(src) >= sizeof(cur)) return;
-    if (!pin) pin = display_alloc(IN_MAX, true, &pin_cap);
-    if (!pout) pout = display_alloc(OUT_MAX, false, &pout_cap);
-    if (!pin || !pout) { ESP_LOGW(TAG, "geen geheugen"); return; }
-    if (strcmp(src, cur)) {
-        cur[0] = 0;
-        size_t len = download(src);
-        if (!len) return;
-        if (display_decode(pin, len, pout, pout_cap, &cw, &chh, &cstride) != ESP_OK) {
-            ESP_LOGW(TAG, "kon de foto niet uitpakken");
-            return;
-        }
-        strlcpy(cur, src, sizeof(cur));
-        ESP_LOGI(TAG, "foto %dx%d (%u bytes)", cw, chh, (unsigned)len);
-    }
-    // Niet verkleinen of bijsnijden: alleen tonen als hij in de voorziene plek past
-    if (cw > w || chh > h) { ESP_LOGW(TAG, "foto past niet (%dx%d in %dx%d)", cw, chh, w, h); return; }
-    display_blit((const uint16_t *)pout, cstride, cw, chh, x + (w - cw) / 2, y + (h - chh) / 2);
+    for (int i = 0; i < SLOTS; i++) if (!slots[i].used) forget(&slots[i]);
 }

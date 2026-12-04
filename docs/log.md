@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-04
+* **Update**: Photo view (`weergave=foto`, now the default) on the overview: grid of Planespotters.net thumbnails, `X-Photos` header, firmware 1.4.0 (see `/api/frame.md`).
 * **Update**: Real aircraft photos (Planespotters.net) on the detail page: `X-Photo` header, firmware 1.3.0 fetches and places the photo itself; browser preview overlays it (see `/api/frame.md`).
 
 ## 2026-11-28

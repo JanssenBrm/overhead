@@ -6,11 +6,11 @@ tags: [work, status]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 ---
 # State (2026-12-04)
-- Website + API live on Vercel; firmware **1.3.0** published for rev1 and rev3 (photos on the detail page).
+- Website + API live on Vercel; firmware **1.4.0** published for rev1 and rev3 (photos on the overview and the detail page).
 - Docs bundle created (this directory).
 
 # Open issues
-- Firmware 1.3.0 photo overlay is built but **not yet verified on hardware**: check the hardware JPEG decoder
+- Firmware 1.3.0/1.4.0 photo overlay is built but **not yet verified on hardware**: check the hardware JPEG decoder
   accepts Planespotters thumbnails (baseline JPEG; progressive would fail and leave the drawing) and the stride
   calculation in `display_decode` (log line `foto WxH`).
 
@@ -25,4 +25,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
   Other screens still on 1.2.1 will get the 1.2.2 update prompt via [OTA](/firmware/ota.md).
 
 # Notes
+- The live website (index.html, view "foto") predates the Planespotters terms check: it crops/scales photos with CSS,
+  sets `referrerpolicy="no-referrer"` and falls back to `/api/photo`, which re-exposes the API. Likely against the
+  terms; not yet changed (asked Bram).
 - README route section was outdated (said adsb.lol routeset); routes now come from VRS standing data + adsbdb.

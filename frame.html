@@ -26,7 +26,7 @@ h1{font-size:clamp(24px,3vw,34px);font-weight:600;letter-spacing:-.02em;margin:4
 a.back{color:var(--muted);font-size:14px}
 
 .stage{display:grid;place-items:center}
-.screen{position:relative}#ph{position:absolute;display:block}#ph img{width:100%;height:100%;display:block}
+.screen{position:relative}#phs a{position:absolute;display:block}#phs img{width:100%;height:100%;display:block}
 .frame{background:var(--frame);padding:clamp(10px,1.6vw,22px);border-radius:3px;box-shadow:0 30px 60px -20px rgba(40,30,20,.45),0 2px 0 rgba(255,255,255,.08) inset;max-width:100%}
 .mat{background:var(--mat);padding:clamp(18px,4vw,64px);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),inset 0 3px 8px rgba(0,0,0,.08)}
 .screen{position:relative;display:block;background:#000;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
@@ -64,7 +64,7 @@ a.back{color:var(--muted);font-size:14px}
   <div class="stage">
     <div class="frame land" id="frame">
       <div class="mat">
-        <div class="screen"><img id="img" alt="Beeld van het scherm met de vliegtuigen van nu"><div class="loading" id="loading">Beeld maken…</div><a id="ph" target="_blank" hidden><img alt="Foto van het toestel (Planespotters.net)"></a></div>
+        <div class="screen"><img id="img" alt="Beeld van het scherm met de vliegtuigen van nu"><div class="loading" id="loading">Beeld maken…</div><div id="phs"></div></div>
       </div>
     </div>
   </div>
@@ -79,7 +79,8 @@ a.back{color:var(--muted);font-size:14px}
       </div>
       <div class="field">Afbeeldingen
         <div class="seg" role="group" aria-label="Afbeeldingen">
-          <button type="button" data-v="schilderij" aria-pressed="true">Schilderijen</button>
+          <button type="button" data-v="foto" aria-pressed="true">Foto's</button>
+          <button type="button" data-v="schilderij" aria-pressed="false">Schilderijen</button>
           <button type="button" data-v="illustratie" aria-pressed="false">Illustraties</button>
         </div>
       </div>
@@ -110,7 +111,7 @@ a.back{color:var(--muted);font-size:14px}
 const $ = (id) => document.getElementById(id);
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem("overhead.cfg") || "{}"); } catch (e) {}
-const st = { o: "land", v: "schilderij", n: "auto", d: "straat" };
+const st = { o: "land", v: "foto", n: "auto", d: "straat" };
 try { Object.assign(st, JSON.parse(localStorage.getItem("overhead.frame") || "{}")); } catch (e) {}
 
 function params(extra = {}) {
@@ -119,14 +120,14 @@ function params(extra = {}) {
   p.set("plaats", cfg.place ?? (cfg.lat ? "" : "Dessel"));
   if (cfg.title) p.set("titel", cfg.title);
   if (st.o === "port") { p.set("w", 600); p.set("h", 1024); }
-  if (st.v !== "schilderij") p.set("weergave", st.v);
+  if (st.v !== "foto") p.set("weergave", st.v);
   if (st.n !== "auto") p.set("nacht", st.n);
   if (st.d !== "straat") p.set("decor", st.d);
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
   return p;
 }
 
-let timer, lastUrl, spots = [], page = "", pageUntil = 0, photo = null;
+let timer, lastUrl, spots = [], page = "", pageUntil = 0, photos = [];
 // Net als op het scherm: klik op een toestel, de titel of de klok
 function parseSpots(v) {
   spots = (v || "").split(";").filter(Boolean).map((p) => { const [id, r] = p.split(":"); const [x, y, w, h] = r.split(",").map(Number); return { id, x, y, w, h }; });
@@ -145,9 +146,8 @@ async function load() {
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(blob);
     // Foto van Planespotters.net: de browser haalt hem zelf op en zet hem op de plek die de server voorzag
-    const ph = r.headers.get("X-Photo"), link = r.headers.get("X-Photo-Link");
-    photo = ph && link ? { box: ph.split(";")[0].split(",").map(Number), src: ph.slice(ph.indexOf(";") + 1), link } : null;
-    if (!photo) $("ph").hidden = true;
+    const ph = (r.headers.get("X-Photos") || "").split("|").filter(Boolean), links = (r.headers.get("X-Photo-Links") || "").split("|");
+    photos = ph.map((e, i) => ({ box: e.split(";")[0].split(",").map(Number), src: e.slice(e.indexOf(";") + 1), link: links[i] })).filter((p) => p.link);
     $("img").src = lastUrl;
     const night = r.headers.get("X-Night") === "1", n = r.headers.get("X-Aircraft") || "0";
     const wait = Number(r.headers.get("X-Refresh")) || 60;
@@ -189,15 +189,18 @@ $("img").addEventListener("click", (e) => {
 });
 $("img").style.cursor = "pointer";
 $("img").addEventListener("load", () => {
-  const a = $("ph");
-  if (!photo) { a.hidden = true; return; }
-  const W = $("img").naturalWidth, H = $("img").naturalHeight, [x, y, w, h] = photo.box;
-  Object.assign(a.style, { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` });
-  a.href = photo.link;
-  const im = a.querySelector("img");
-  im.onload = () => (a.hidden = false);
-  im.onerror = () => (a.hidden = true);
-  if (im.getAttribute("src") !== photo.src) im.src = photo.src; else a.hidden = false;
+  // Foto's van Planespotters.net: de browser haalt ze zelf op en zet ze ongewijzigd op de plek die de server voorzag
+  const W = $("img").naturalWidth, H = $("img").naturalHeight;
+  $("phs").replaceChildren(...photos.map((p) => {
+    const [x, y, w, h] = p.box, a = document.createElement("a"), im = document.createElement("img");
+    Object.assign(a.style, { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%`, visibility: "hidden" });
+    a.href = p.link; a.target = "_blank"; a.rel = "noopener";
+    im.alt = "Foto van het toestel (Planespotters.net)";
+    im.onload = () => (a.style.visibility = "visible");
+    im.src = p.src;
+    a.append(im);
+    return a;
+  }));
 });
 $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("url").textContent); $("copy").textContent = "Gekopieerd"; }

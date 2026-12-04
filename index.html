@@ -1232,7 +1232,7 @@ function frameUrl() {
   p.set("lat", num("f-lat", cfg.lat)); p.set("lon", num("f-lon", cfg.lon)); p.set("straal", $("f-rad").value || cfg.radius);
   const place = pendingPlace || ""; if (place) p.set("plaats", place);
   const t = $("f-title").value.trim(); if (t) p.set("titel", t);
-  if ($("f-view").value === "illustratie") p.set("weergave", "illustratie"); // foto's bestaan niet op het scherm: dan schilderijen
+  if ($("f-view").value !== "foto") p.set("weergave", $("f-view").value); // standaard op het scherm: foto's
   const n = $("f-night").value; if (n === "on") p.set("nacht", "aan"); else if (n === "off") p.set("nacht", "uit");
   try { if (JSON.parse(localStorage.getItem("overhead.frame") || "{}").d === "effen") p.set("decor", "effen"); } catch (e) {}
   $("f-frameurl").value = `${location.origin}/api/frame?${p}`;

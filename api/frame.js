@@ -4,7 +4,7 @@
 // Parameters
 //   lat, lon, straal (km), plaats, titel   zoals op de website
 //   w, h                                    beeldgrootte in pixels (standaard 1024 × 600; staand: w=600&h=1024)
-//   weergave = schilderij | illustratie     standaard schilderij (valt terug op illustratie zolang er geen is)
+//   weergave = foto | schilderij | illustratie   standaard foto (Planespotters.net; zonder foto: de tekening)
 //   nacht    = auto | aan | uit             auto volgt zonsondergang en -opgang op de plek
 //   decor    = straat | effen               straat (standaard): hemel van nu met zon, wolken, sterren en maan, en een straat onderaan
 //   format   = png | jpg | rgb565 | rgb565be | svg
@@ -311,7 +311,9 @@ async function context(q, { paintFor } = {}) {
   const radius = clamp(Number(q.straal ?? q.radius) || 40, 5, 250);
   const place = String(q.plaats ?? (q.lat ? "" : "Dessel")).slice(0, 40);
   const title = String(q.titel || "Nu in de lucht").slice(0, 60);
-  const view = q.weergave === "illustratie" ? "illustratie" : "schilderij";
+  // Standaard foto's (Planespotters.net); firmware ouder dan 1.4.0 kan geen foto's op het overzicht zetten
+  let view = ["illustratie", "schilderij"].includes(q.weergave) ? q.weergave : "foto";
+  if (view === "foto" && q._fw && vcmp(q._fw, "1.4.0") < 0) view = "schilderij";
   const decor = q.decor === "effen" ? "effen" : "straat";
   const u = Math.min(W, H) / 600;
 
@@ -342,7 +344,7 @@ async function context(q, { paintFor } = {}) {
     }));
   }
   const pad = Math.round(26 * u);
-  return { q, W, H, u, lat, lon, radius, place, title, view, decor, data, wx, ph, night, theme, cond, sky, tz, list, pad, hs: [] };
+  return { q, W, H, u, lat, lon, radius, place, title, view, decor, data, wx, ph, night, theme, cond, sky, tz, list, pad, hs: [], photos: [] };
 }
 
 function openSvg(c, { street = false } = {}) {
@@ -408,7 +410,7 @@ async function pageOverview(c) {
   const area = { x: pad, y: pad + headerH, w: W - pad * 2, h: H - pad * 2 - headerH - Math.max(0, band - pad * 0.6) };
 
   let best = null;
-  if (order.length) {
+  if (order.length && c.view !== "foto") {
     let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len;
     for (let i = 0; i < 14; i++) {
       const mid = (lo + hi) / 2;
@@ -442,9 +444,11 @@ async function pageOverview(c) {
   if (c.data.error) {
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2)}" text-anchor="middle" ${fontAttrs("sans600")} font-size="${n(22 * u)}" fill="${theme.ink}">Geen verbinding met de bronnen</text>`);
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2 + 28 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(15 * u)}" fill="${theme.muted}">We proberen het zo opnieuw.</text>`);
-  } else if (!best) {
+  } else if (!list.length || (!best && c.view !== "foto")) {
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2)}" text-anchor="middle" ${fontAttrs("sans600")} font-size="${n(22 * u)}" fill="${theme.ink}">Een lege hemel</text>`);
     parts.push(`<text x="${n(W / 2)}" y="${n(area.y + area.h / 2 + 28 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(15 * u)}" fill="${theme.muted}">Niets binnen ${radius} km. Over een minuut kijken we opnieuw.</text>`);
+  } else if (c.view === "foto") {
+    await photoGrid(c, parts, area);
   } else {
     let y = area.y + (area.h - best.total) / 2;
     for (const r of best.rows) {
@@ -642,8 +646,8 @@ async function pageDetail(c, hex) {
   // Een echte foto als die er is (en het scherm hem zelf kan ophalen: vanaf firmware 1.3.0), anders de tekening
   const canPhoto = !c.q._fw || vcmp(c.q._fw, "1.3.0") >= 0;
   const ph = canPhoto ? await photoFor(a.hex) : null;
-  const qs = Math.round(62 * u), below = 12 * u + qs;
-  if (ph && ph.w <= box.w && ph.h + below <= box.h + 30 * u) {
+  const qs = ph ? qrSize(ph.link) : 0, below = 12 * u + qs;
+  if (ph && ph.src && ph.w <= box.w && ph.h + below <= box.h + 30 * u) {
     parts.push(photoBlock(c, a, ph, box, qs));
   } else {
     parts.push(bigImage(c, a, box));
@@ -695,12 +699,16 @@ function vcmp(a, b) {
 }
 
 // QR-code als één pad, zwart op wit met een rustige rand
-function qrSvg(text, x, y, size) {
-  const q = QRCode.create(text, { errorCorrectionLevel: "M" }).modules, N = q.size, m = size / (N + 4);
+// m = pixels per module (geheel getal: anders wordt de code wazig en onleesbaar). Breedte: qrSize(text, m).
+const qrMods = (text) => QRCode.create(text, { errorCorrectionLevel: "L" }).modules;
+const qrSize = (text, m = 2) => (qrMods(text).size + 2) * m;
+function qrSvg(text, x, y, m = 2) {
+  const q = qrMods(text), N = q.size, size = (N + 2) * m;
+  x = Math.round(x); y = Math.round(y);
   let d = "";
   for (let r = 0; r < N; r++)
-    for (let k = 0; k < N; k++) if (q.get(r, k)) d += `M${n(x + (k + 2) * m)} ${n(y + (r + 2) * m)}h${n(m)}v${n(m)}h${n(-m)}z`;
-  return `<rect x="${n(x)}" y="${n(y)}" width="${n(size)}" height="${n(size)}" fill="#fff"/><path d="${d}" fill="#000" shape-rendering="crispEdges"/>`;
+    for (let k = 0; k < N; k++) if (q.get(r, k)) d += `M${x + (k + 1) * m} ${y + (r + 1) * m}h${m}v${m}h${-m}z`;
+  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000" shape-rendering="crispEdges"/>`;
 }
 
 // Plek voor de foto van Planespotters.net. Wij tekenen de foto niet zelf (dat laten de voorwaarden niet toe):
@@ -712,14 +720,69 @@ function photoBlock(c, a, ph, box, qs) {
   out.push(`<rect x="${x}" y="${y}" width="${ph.w}" height="${ph.h}" fill="${theme.ink}" fill-opacity="0.05"/>`);
   out.push(bigImage(c, a, { x: x + 20 * u, y: y + 20 * u, w: ph.w - 40 * u, h: ph.h - 40 * u }));
   const ty = y + ph.h + 12 * u;
-  out.push(qrSvg(ph.link, x + ph.w - qs, ty, qs));
+  out.push(qrSvg(ph.link, x + ph.w - qs, ty));
   const tw = ph.w - qs - 16 * u;
   let by = `Foto: ${ph.by || "onbekend"}`, fs = 15 * u;
   while (textW(by, "sans500", fs) > tw && fs > 10 * u) fs -= 0.5 * u;
   out.push(`<text x="${x}" y="${n(ty + 18 * u)}" ${fontAttrs("sans500")} font-size="${n(fs)}" fill="${theme.ink}">${esc(by)}</text>`);
   out.push(`<text x="${x}" y="${n(ty + 40 * u)}" ${fontAttrs("mono400")} font-size="${n(11.5 * u)}" fill="${theme.muted}">planespotters.net</text>`);
-  c.photo = { x, y, w: ph.w, h: ph.h, src: ph.src, link: ph.link };
+  c.photos.push({ x, y, w: ph.w, h: ph.h, src: ph.src, link: ph.link });
   return out.join("");
+}
+
+// Overzicht met foto's: kaartjes met de kleine foto (200 px breed, ongewijzigd, het scherm zet hem er zelf in),
+// rechts de QR-code naar de foto, onder de foto naam, type en fotograaf. Dichtstbij eerst; wat niet past telt mee
+// in een regel onderaan (bijzondere toestellen gaan voor). Zonder foto: de tekening in hetzelfde vak.
+async function photoGrid(c, parts, area) {
+  const { u, theme, list } = c;
+  const PW = 200, PH = 136, gap = 8, capH = 40, gx = 20, gy = 14; // 200 x 133 is de gewone (3:2) foto
+  const sample = "https://www.planespotters.net/photo/1234567/xx-xxx-some-airline-boeing-737-8k2wl?utm_source=api";
+  const QW = qrSize(sample), cardW = PW + gap + QW, cardH = PH + 6 + capH;
+  const cols = Math.max(1, Math.floor((area.w + gx) / (cardW + gx)));
+  const rows = Math.max(1, Math.floor((area.h - 18 * u + gy) / (cardH + gy)));
+  const near = [...list].sort((a, b) => (badge(b, b.sp) ? 1 : 0) - (badge(a, a.sp) ? 1 : 0) || (a.dist ?? 999) - (b.dist ?? 999)).slice(0, cols * rows); // bijzondere toestellen altijd mee
+  const shots = await Promise.all(near.map((a) => photoFor(a.hex)));
+  const nRows = Math.ceil(near.length / cols);
+  const totalH = nRows * cardH + (nRows - 1) * gy;
+  let y = Math.round(area.y + (area.h - 18 * u - totalH) / 2);
+  near.forEach((a, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const inRow = Math.min(cols, near.length - row * cols);
+    const x = Math.round(area.x + (area.w - (inRow * cardW + (inRow - 1) * gx)) / 2 + col * (cardW + gx));
+    const cy = y + row * (cardH + gy);
+    const ph = shots[i], sm = ph?.small;
+    const fits = sm && sm.w <= PW && sm.h <= PH && qrSize(ph.link) <= QW + 6;
+    parts.push(`<rect x="${x}" y="${cy}" width="${PW}" height="${PH}" fill="${theme.ink}" fill-opacity="0.05"/>`);
+    parts.push(bigImage(c, a, { x: x + 10, y: cy + 12, w: PW - 20, h: PH - 24 }));
+    let ry = cy;
+    if (fits) {
+      const px = x + Math.round((PW - sm.w) / 2), py = cy + Math.round((PH - sm.h) / 2);
+      c.photos.push({ x: px, y: py, w: sm.w, h: sm.h, src: sm.src, link: ph.link });
+      parts.push(qrSvg(ph.link, x + PW + gap, cy));
+      ry = cy + qrSize(ph.link) + 8;
+    }
+    // Rechts: hoogte en afstand
+    const rx = x + PW + gap, fs = 12.5 * u;
+    const alt = a.onGround ? "grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 100) * 100)} ft` : "";
+    const where = a.dist != null ? `${km(a.dist)} km ${a.bearing != null ? windName(a.bearing) : ""}`.trim() : "";
+    [alt, where].filter(Boolean).forEach((t, k) => parts.push(`<text x="${rx}" y="${n(ry + fs + k * fs * 1.45)}" ${fontAttrs("mono400")} font-size="${n(fs)}" fill="${theme.ink}">${esc(t)}</text>`));
+    // Onder de foto: naam en type, dan de fotograaf
+    const name = a.callsign || a.reg || String(a.hex).toUpperCase();
+    let line = `${name} · ${a.sp.model}`, lfs = 14.5 * u;
+    while (textW(line, "sans500", lfs) > cardW && lfs > 11 * u) lfs -= 0.5 * u;
+    parts.push(`<text x="${x}" y="${n(cy + PH + 6 + lfs)}" ${fontAttrs("sans500")} font-size="${n(lfs)}" fill="${theme.ink}">${esc(line)}</text>`);
+    const b = badge(a, a.sp);
+    const sub = fits ? `Foto: ${ph.by || "onbekend"} · planespotters.net` : b ? b.label : routeText(a, cardW, 11.5 * u);
+    let sfs = 11.5 * u;
+    while (textW(sub, "sans400", sfs) > cardW && sfs > 9 * u) sfs -= 0.5 * u;
+    parts.push(`<text x="${x}" y="${n(cy + PH + 6 + lfs + 6 * u + sfs)}" ${fontAttrs("sans400")} font-size="${n(sfs)}" fill="${theme.muted}">${esc(sub)}</text>`);
+    c.hs.push({ id: a.hex, x, y: cy, w: cardW, h: cardH });
+  });
+  const rest = list.length - near.length;
+  if (rest > 0) {
+    const t = `en nog ${rest} ${rest === 1 ? "toestel" : "toestellen"} verder weg · tik op de klok voor de radar`;
+    parts.push(`<text x="${n(c.W / 2)}" y="${n(y + totalH + 22 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(t)}</text>`);
+  }
 }
 
 /* ---------- Pagina: radarkaart ---------- */
@@ -918,7 +981,7 @@ async function render(q) {
   const out = page === "update" ? await pageUpdate(c) : page === "detail" ? await pageDetail(c, hex) : page === "radar" ? await pageRadar(c) : page === "boek" ? await pageBook(c) : await pageOverview(c);
   // Aanraakzones voor het scherm: "id:x,y,w,h;..." (gehele pixels)
   const hs = c.hs.map((h) => `${h.id}:${Math.round(h.x)},${Math.round(h.y)},${Math.round(h.w)},${Math.round(h.h)}`).join(";");
-  return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page, photo: c.photo };
+  return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page, photos: c.photos };
 }
 
 export default async function handler(req, res) {
@@ -935,14 +998,20 @@ export default async function handler(req, res) {
     if (out.hs) res.setHeader("X-Hotspots", out.hs);
     res.setHeader("X-Aircraft", String(out.count));
     // Foto die het scherm (of de browser) zelf op x,y zet: "x,y,w,h;https://..." (zie lib/photos.js)
-    if (out.photo) {
-      res.setHeader("X-Photo", `${out.photo.x},${out.photo.y},${out.photo.w},${out.photo.h};${out.photo.src}`);
-      res.setHeader("X-Photo-Link", out.photo.link);
+    // X-Photos: alle foto's, gescheiden door "|" (firmware 1.4.0+); X-Photo: alleen de eerste (firmware 1.3.x, detail)
+    if (out.photos?.length) {
+      const one = (p) => `${p.x},${p.y},${p.w},${p.h};${p.src}`;
+      res.setHeader("X-Photos", out.photos.map(one).join("|"));
+      res.setHeader("X-Photo-Links", out.photos.map((p) => p.link).join("|"));
+      if (out.page === "detail") {
+        res.setHeader("X-Photo", one(out.photos[0]));
+        res.setHeader("X-Photo-Link", out.photos[0].link);
+      }
     }
     // Helderheid van de verlichting (0-100); de firmware volgt die vanaf 1.0.3
     // Bij een bijzonder toestel overdag wat feller, zodat het opvalt
     res.setHeader("X-Brightness", out.night ? (out.alert ? "8" : "3") : out.alert ? "60" : "45");
-    res.setHeader("Access-Control-Expose-Headers", "X-Night, X-Refresh, X-Aircraft, X-Brightness, X-Hotspots, X-Page, X-Photo, X-Photo-Link");
+    res.setHeader("Access-Control-Expose-Headers", "X-Night, X-Refresh, X-Aircraft, X-Brightness, X-Hotspots, X-Page, X-Photo, X-Photo-Link, X-Photos, X-Photo-Links");
     res.setHeader("Cache-Control", "public, s-maxage=20, stale-while-revalidate=40");
     res.setHeader("Vary", "User-Agent"); // het versienummer hangt af van wie het beeld vraagt
     if (fmt === "svg") {

@@ -128,7 +128,7 @@ input.url{font:12.5px var(--mono)}
       </label>
       <label class="f">Titel<input id="q-title" placeholder="Nu in de lucht"></label>
       <label class="f">Straal: <span id="q-radv">40 km</span><input id="q-rad" type="range" min="5" max="100" step="5" value="40"></label>
-      <label class="f">Afbeeldingen<select id="q-view"><option value="schilderij">Schilderijen (AI)</option><option value="illustratie">Getekende illustraties</option></select></label>
+      <label class="f">Afbeeldingen<select id="q-view"><option value="foto">Foto's (planespotters.net)</option><option value="schilderij">Schilderijen (AI)</option><option value="illustratie">Getekende illustraties</option></select></label>
       <label class="f">Achtergrond<select id="q-night"><option value="auto">Hemel van nu</option><option value="uit">Altijd licht</option><option value="aan">Altijd donker</option></select></label>
       <label class="f">Decor<select id="q-decor"><option value="straat">Straat en hemel</option><option value="effen">Effen</option></select></label>
     </div>
@@ -203,7 +203,7 @@ try { Object.assign(fr, JSON.parse(localStorage.getItem("overhead.frame") || "{}
 const st = {
   lat: cfg.lat ?? 51.2387, lon: cfg.lon ?? 5.1159, place: cfg.place ?? (cfg.lat ? "" : "Dessel"),
   title: cfg.title || "", radius: cfg.radius ?? 40,
-  view: cfg.view === "illustratie" || fr.v === "illustratie" ? "illustratie" : "schilderij",
+  view: ["foto", "schilderij", "illustratie"].includes(fr.v) ? fr.v : ["foto", "schilderij", "illustratie"].includes(cfg.view) ? cfg.view : "foto",
   night: cfg.night === "on" ? "aan" : cfg.night === "off" ? "uit" : "auto",
   decor: fr.d === "effen" ? "effen" : "straat",
 };
@@ -215,7 +215,7 @@ function build() {
   p.set("lat", (+st.lat).toFixed(4)); p.set("lon", (+st.lon).toFixed(4)); p.set("straal", st.radius);
   if (st.place) p.set("plaats", st.place);
   if (st.title) p.set("titel", st.title);
-  if (st.view !== "schilderij") p.set("weergave", st.view);
+  if (st.view !== "foto") p.set("weergave", st.view);
   if (st.night !== "auto") p.set("nacht", st.night);
   if (st.decor !== "straat") p.set("decor", st.decor);
   // Het scherm werkt liggend (1024 x 600): geen w/h meegeven

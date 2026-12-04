@@ -119,7 +119,8 @@ typedef struct {
     bool night;
     char hs[1024];
     bool has_hs;
-    char photo[360];
+    char photo[1400];   // X-Photos (of X-Photo bij een oudere server)
+    bool has_photos;
 } reply_t;
 static reply_t rep;
 
@@ -131,7 +132,8 @@ static esp_err_t on_http(esp_http_client_event_t *e)
     else if (!strcasecmp(e->header_key, "X-Night")) r->night = e->header_value[0] == '1';
     else if (!strcasecmp(e->header_key, "X-Brightness")) r->bright = atoi(e->header_value);
     else if (!strcasecmp(e->header_key, "X-Hotspots")) { strlcpy(r->hs, e->header_value, sizeof(r->hs)); r->has_hs = true; }
-    else if (!strcasecmp(e->header_key, "X-Photo")) strlcpy(r->photo, e->header_value, sizeof(r->photo));
+    else if (!strcasecmp(e->header_key, "X-Photos")) { strlcpy(r->photo, e->header_value, sizeof(r->photo)); r->has_photos = true; }
+    else if (!strcasecmp(e->header_key, "X-Photo") && !r->has_photos) strlcpy(r->photo, e->header_value, sizeof(r->photo));
     return ESP_OK;
 }
 
