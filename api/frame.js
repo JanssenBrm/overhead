@@ -25,6 +25,8 @@ import { Illustrate, T, spec } from "../lib/art.js";
 import { getAircraft, distKm } from "../lib/adsb.js";
 import { loadBook, recordSightings, WISH } from "../lib/book.js";
 import { notesBetween } from "../lib/changelog.js";
+import { photoFor } from "../lib/photos.js";
+import QRCode from "qrcode";
 import { getWeather, condition, phase, skyColors } from "../lib/sky.js";
 import { scenery, defs as sceneryDefs, bandHeight } from "../lib/scenery.js";
 import { PREFIX, ensurePainting, paintingConfigured } from "../lib/painting.js";
@@ -636,7 +638,16 @@ async function pageDetail(c, hex) {
     const fs = 13 * u, tw = textW(b.label, "sans600", fs) + fs * 1.6, bx = pad + textW(name, "mono500", 34 * u) + name.length * 1.5 * u + 14 * u, by = pad + 10 * u;
     parts.push(`<rect x="${n(bx)}" y="${n(by)}" width="${n(tw)}" height="${n(fs * 1.8)}" rx="${n(fs * 0.9)}" fill="${b.color}"/><text x="${n(bx + fs * 0.8)}" y="${n(by + fs * 1.25)}" ${fontAttrs("sans600")} font-size="${n(fs)}" fill="#fff">${esc(b.label)}</text>`);
   }
-  parts.push(bigImage(c, a, { x: pad, y: pad + 110 * u, w: colX - pad - 30 * u, h: H - pad * 2 - 150 * u }));
+  const box = { x: pad, y: pad + 110 * u, w: colX - pad - 30 * u, h: H - pad * 2 - 150 * u };
+  // Een echte foto als die er is (en het scherm hem zelf kan ophalen: vanaf firmware 1.3.0), anders de tekening
+  const canPhoto = !c.q._fw || vcmp(c.q._fw, "1.3.0") >= 0;
+  const ph = canPhoto ? await photoFor(a.hex) : null;
+  const qs = Math.round(62 * u), below = 12 * u + qs;
+  if (ph && ph.w <= box.w && ph.h + below <= box.h + 30 * u) {
+    parts.push(photoBlock(c, a, ph, box, qs));
+  } else {
+    parts.push(bigImage(c, a, box));
+  }
 
   // Rechts: route, kaartje en feiten
   let y = pad + 8 * u;
@@ -674,6 +685,41 @@ async function pageDetail(c, hex) {
   });
   backHint(c, parts);
   return { svg: closeSvg(c, parts), refresh: 15 };
+}
+
+// Versienummers vergelijken ("1.10.0" > "1.9.2")
+function vcmp(a, b) {
+  const x = String(a).split(".").map((v) => parseInt(v, 10) || 0), y = String(b).split(".").map((v) => parseInt(v, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
+// QR-code als één pad, zwart op wit met een rustige rand
+function qrSvg(text, x, y, size) {
+  const q = QRCode.create(text, { errorCorrectionLevel: "M" }).modules, N = q.size, m = size / (N + 4);
+  let d = "";
+  for (let r = 0; r < N; r++)
+    for (let k = 0; k < N; k++) if (q.get(r, k)) d += `M${n(x + (k + 2) * m)} ${n(y + (r + 2) * m)}h${n(m)}v${n(m)}h${n(-m)}z`;
+  return `<rect x="${n(x)}" y="${n(y)}" width="${n(size)}" height="${n(size)}" fill="#fff"/><path d="${d}" fill="#000" shape-rendering="crispEdges"/>`;
+}
+
+// Plek voor de foto van Planespotters.net. Wij tekenen de foto niet zelf (dat laten de voorwaarden niet toe):
+// het scherm of de browser zet hem er ongewijzigd overheen. Tot dan, of als dat niet lukt, staat de tekening er.
+function photoBlock(c, a, ph, box, qs) {
+  const { u, theme } = c;
+  const x = Math.round(box.x + (box.w - ph.w) / 2), y = Math.round(box.y);
+  const out = [];
+  out.push(`<rect x="${x}" y="${y}" width="${ph.w}" height="${ph.h}" fill="${theme.ink}" fill-opacity="0.05"/>`);
+  out.push(bigImage(c, a, { x: x + 20 * u, y: y + 20 * u, w: ph.w - 40 * u, h: ph.h - 40 * u }));
+  const ty = y + ph.h + 12 * u;
+  out.push(qrSvg(ph.link, x + ph.w - qs, ty, qs));
+  const tw = ph.w - qs - 16 * u;
+  let by = `Foto: ${ph.by || "onbekend"}`, fs = 15 * u;
+  while (textW(by, "sans500", fs) > tw && fs > 10 * u) fs -= 0.5 * u;
+  out.push(`<text x="${x}" y="${n(ty + 18 * u)}" ${fontAttrs("sans500")} font-size="${n(fs)}" fill="${theme.ink}">${esc(by)}</text>`);
+  out.push(`<text x="${x}" y="${n(ty + 40 * u)}" ${fontAttrs("mono400")} font-size="${n(11.5 * u)}" fill="${theme.muted}">planespotters.net</text>`);
+  c.photo = { x, y, w: ph.w, h: ph.h, src: ph.src, link: ph.link };
+  return out.join("");
 }
 
 /* ---------- Pagina: radarkaart ---------- */
@@ -872,7 +918,7 @@ async function render(q) {
   const out = page === "update" ? await pageUpdate(c) : page === "detail" ? await pageDetail(c, hex) : page === "radar" ? await pageRadar(c) : page === "boek" ? await pageBook(c) : await pageOverview(c);
   // Aanraakzones voor het scherm: "id:x,y,w,h;..." (gehele pixels)
   const hs = c.hs.map((h) => `${h.id}:${Math.round(h.x)},${Math.round(h.y)},${Math.round(h.w)},${Math.round(h.h)}`).join(";");
-  return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page };
+  return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page, photo: c.photo };
 }
 
 export default async function handler(req, res) {
@@ -888,10 +934,15 @@ export default async function handler(req, res) {
     res.setHeader("X-Page", out.page);
     if (out.hs) res.setHeader("X-Hotspots", out.hs);
     res.setHeader("X-Aircraft", String(out.count));
+    // Foto die het scherm (of de browser) zelf op x,y zet: "x,y,w,h;https://..." (zie lib/photos.js)
+    if (out.photo) {
+      res.setHeader("X-Photo", `${out.photo.x},${out.photo.y},${out.photo.w},${out.photo.h};${out.photo.src}`);
+      res.setHeader("X-Photo-Link", out.photo.link);
+    }
     // Helderheid van de verlichting (0-100); de firmware volgt die vanaf 1.0.3
     // Bij een bijzonder toestel overdag wat feller, zodat het opvalt
     res.setHeader("X-Brightness", out.night ? (out.alert ? "8" : "3") : out.alert ? "60" : "45");
-    res.setHeader("Access-Control-Expose-Headers", "X-Night, X-Refresh, X-Aircraft, X-Brightness, X-Hotspots, X-Page");
+    res.setHeader("Access-Control-Expose-Headers", "X-Night, X-Refresh, X-Aircraft, X-Brightness, X-Hotspots, X-Page, X-Photo, X-Photo-Link");
     res.setHeader("Cache-Control", "public, s-maxage=20, stale-while-revalidate=40");
     res.setHeader("Vary", "User-Agent"); // het versienummer hangt af van wie het beeld vraagt
     if (fmt === "svg") {

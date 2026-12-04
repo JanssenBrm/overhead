@@ -9,6 +9,8 @@
 #define APP_H 600
 #define AP_SSID "Overhead-scherm"
 #define DEFAULT_URL CONFIG_OVERHEAD_DEFAULT_URL
+// Herkenbaar, met een adres (gevraagd door Planespotters.net); de server leest er het versienummer uit
+#define APP_UA "overhead-scherm/" CONFIG_OVERHEAD_VERSION " (+https://overhead-liart.vercel.app/)"
 
 // Ingebedde schermen (main/screens/*.jpg)
 extern const uint8_t start_jpg_start[] asm("_binary_start_jpg_start");
@@ -28,6 +30,12 @@ void display_level(int level, int levels);       // balk voor de helderheid over
 void display_redraw(void);                       // laatste beeld opnieuw tonen (balk weg)
 void display_busy(int x, int y);                 // klein teken waar getikt werd, tot het nieuwe beeld er is
 void display_progress(int percent);              // voortgangsbalk tijdens een update (plek zoals op de server)
+uint8_t *display_alloc(size_t size, bool input, size_t *cap); // buffer voor de jpg-decoder
+esp_err_t display_decode(const uint8_t *in, size_t len, uint8_t *out, size_t out_cap, int *w, int *h, int *stride);
+void display_blit(const uint16_t *px, int stride, int w, int h, int x, int y); // pixels op x,y in het beeld
+
+// photo.c (foto van Planespotters.net op de detailpagina, uit de header X-Photo)
+void photo_show(const char *hdr); // NULL = geen foto op dit beeld
 
 // touch.c
 esp_err_t touch_init(void);

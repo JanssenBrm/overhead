@@ -274,3 +274,55 @@ void display_progress(int percent)
     esp_cache_msync(fb, (size_t)APP_W * APP_H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     xSemaphoreGive(lock);
 }
+
+/* ---------- Foto's (zie photo.c): apart decoderen en op een plek in het beeld zetten ---------- */
+uint8_t *display_alloc(size_t size, bool input, size_t *cap)
+{
+    jpeg_decode_memory_alloc_cfg_t m = { .buffer_direction = input ? JPEG_DEC_ALLOC_INPUT_BUFFER : JPEG_DEC_ALLOC_OUTPUT_BUFFER };
+    return jpeg_alloc_decoder_mem(size, &m, cap);
+}
+
+esp_err_t display_decode(const uint8_t *in, size_t len, uint8_t *out, size_t out_cap, int *w, int *h, int *stride)
+{
+    jpeg_decode_picture_info_t info;
+    esp_err_t err = jpeg_decoder_get_info(in, len, &info);
+    if (err != ESP_OK) return err;
+    // De decoder schrijft hele MCU-blokken: de rijbreedte is de breedte afgerond op 8 of 16 pixels
+    int mcux = (info.sample_method == JPEG_DOWN_SAMPLING_YUV422 || info.sample_method == JPEG_DOWN_SAMPLING_YUV420) ? 16 : 8;
+    int mcuy = info.sample_method == JPEG_DOWN_SAMPLING_YUV420 ? 16 : 8;
+    int sw = (info.width + mcux - 1) / mcux * mcux, sh = (info.height + mcuy - 1) / mcuy * mcuy;
+    if (info.width > APP_W || info.height > APP_H || (size_t)sw * sh * 2 > out_cap) return ESP_ERR_INVALID_SIZE;
+    const jpeg_decode_cfg_t cfg = {
+        .output_format = JPEG_DECODE_OUT_FORMAT_RGB565,
+        .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_BGR,
+    };
+    uint32_t out_size = 0;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    err = jpeg_decoder_process(jpgd, &cfg, in, len, out, out_cap, &out_size);
+    xSemaphoreGive(lock);
+    if (err != ESP_OK) return err;
+    esp_cache_msync(out, out_cap, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    if (out_size != (uint32_t)sw * sh * 2) {
+        ESP_LOGW(TAG, "foto: onverwachte grootte %u voor %dx%d", (unsigned)out_size, sw, sh);
+        return ESP_ERR_INVALID_SIZE;
+    }
+    *w = info.width;
+    *h = info.height;
+    *stride = sw;
+    return ESP_OK;
+}
+
+void display_blit(const uint16_t *px, int stride, int w, int h, int x, int y)
+{
+    if (!fb || x < 0 || y < 0 || x + w > APP_W || y + h > APP_H) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    uint16_t *last = (uint16_t *)out_buf; // ook in het laatste beeld, zodat de foto blijft na de helderheidsbalk
+    for (int r = 0; r < h; r++) {
+        memcpy(fb + (y + r) * APP_W + x, px + r * stride, w * 2);
+        memcpy(last + (y + r) * APP_W + x, px + r * stride, w * 2);
+    }
+    // out_buf wordt straks weer door de decoder (DMA) beschreven: geen vuile cachelijnen laten staan
+    esp_cache_msync(out_buf, out_cap, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    esp_cache_msync(fb, (size_t)APP_W * APP_H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    xSemaphoreGive(lock);
+}

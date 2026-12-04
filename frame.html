@@ -26,6 +26,7 @@ h1{font-size:clamp(24px,3vw,34px);font-weight:600;letter-spacing:-.02em;margin:4
 a.back{color:var(--muted);font-size:14px}
 
 .stage{display:grid;place-items:center}
+.screen{position:relative}#ph{position:absolute;display:block}#ph img{width:100%;height:100%;display:block}
 .frame{background:var(--frame);padding:clamp(10px,1.6vw,22px);border-radius:3px;box-shadow:0 30px 60px -20px rgba(40,30,20,.45),0 2px 0 rgba(255,255,255,.08) inset;max-width:100%}
 .mat{background:var(--mat);padding:clamp(18px,4vw,64px);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),inset 0 3px 8px rgba(0,0,0,.08)}
 .screen{position:relative;display:block;background:#000;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
@@ -63,7 +64,7 @@ a.back{color:var(--muted);font-size:14px}
   <div class="stage">
     <div class="frame land" id="frame">
       <div class="mat">
-        <div class="screen"><img id="img" alt="Beeld van het scherm met de vliegtuigen van nu"><div class="loading" id="loading">Beeld maken…</div></div>
+        <div class="screen"><img id="img" alt="Beeld van het scherm met de vliegtuigen van nu"><div class="loading" id="loading">Beeld maken…</div><a id="ph" target="_blank" hidden><img alt="Foto van het toestel (Planespotters.net)"></a></div>
       </div>
     </div>
   </div>
@@ -125,7 +126,7 @@ function params(extra = {}) {
   return p;
 }
 
-let timer, lastUrl, spots = [], page = "", pageUntil = 0;
+let timer, lastUrl, spots = [], page = "", pageUntil = 0, photo = null;
 // Net als op het scherm: klik op een toestel, de titel of de klok
 function parseSpots(v) {
   spots = (v || "").split(";").filter(Boolean).map((p) => { const [id, r] = p.split(":"); const [x, y, w, h] = r.split(",").map(Number); return { id, x, y, w, h }; });
@@ -143,6 +144,10 @@ async function load() {
     const blob = await r.blob();
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(blob);
+    // Foto van Planespotters.net: de browser haalt hem zelf op en zet hem op de plek die de server voorzag
+    const ph = r.headers.get("X-Photo"), link = r.headers.get("X-Photo-Link");
+    photo = ph && link ? { box: ph.split(";")[0].split(",").map(Number), src: ph.slice(ph.indexOf(";") + 1), link } : null;
+    if (!photo) $("ph").hidden = true;
     $("img").src = lastUrl;
     const night = r.headers.get("X-Night") === "1", n = r.headers.get("X-Aircraft") || "0";
     const wait = Number(r.headers.get("X-Refresh")) || 60;
@@ -183,6 +188,17 @@ $("img").addEventListener("click", (e) => {
   load();
 });
 $("img").style.cursor = "pointer";
+$("img").addEventListener("load", () => {
+  const a = $("ph");
+  if (!photo) { a.hidden = true; return; }
+  const W = $("img").naturalWidth, H = $("img").naturalHeight, [x, y, w, h] = photo.box;
+  Object.assign(a.style, { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` });
+  a.href = photo.link;
+  const im = a.querySelector("img");
+  im.onload = () => (a.hidden = false);
+  im.onerror = () => (a.hidden = true);
+  if (im.getAttribute("src") !== photo.src) im.src = photo.src; else a.hidden = false;
+});
 $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("url").textContent); $("copy").textContent = "Gekopieerd"; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($("url")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $("copy").textContent = "Geselecteerd"; }
