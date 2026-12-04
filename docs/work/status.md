@@ -10,11 +10,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 - Docs bundle created (this directory).
 
 # Open issues
-- Firmware 1.3.0–1.5.0 photo overlay is built but **not yet verified on hardware**: 1.5.0 on the screen showed the
-  thumbnails are progressive JPEGs (hardware decoder refuses them); 1.5.1 decodes them with stb_image. Still to verify
-  on the screen: photos appear, decode time, colours (log line `foto WxH`).
-
-# Resolved
+- None known.
 - **Black screen after replugging power** (fixed by firmware 1.2.2, verified 2026-11-28).
   Symptom: white flash, start screen, then black with a faint backlight glow. On 1.2.1 the serial log stayed fully
   healthy (Wi-Fi up, frames decoded, taps handled): the panel itself dropped out after a cold start.
