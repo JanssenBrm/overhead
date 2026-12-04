@@ -4,7 +4,7 @@ title: GET /api/frame
 description: Server-side renderer that draws the whole screen as one image (SVG → resvg → PNG/JPEG) for the ESP32-P4 frame, with control headers and touch hotspots.
 resource: https://overhead-liart.vercel.app/api/frame
 tags: [api, frame, rendering, screen]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-28T08:20:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 ---
 Source: `api/frame.js` (~940 lines). Biggest and most delicate file in the repo.
 Uses [adsb](/lib/adsb.md), [art](/lib/art.md), [sky + scenery](/lib/scenery.md), [book](/lib/book.md),
@@ -42,6 +42,8 @@ Uses [adsb](/lib/adsb.md), [art](/lib/art.md), [sky + scenery](/lib/scenery.md),
 | `X-Aircraft` | aircraft count |
 | `X-Page` | rendered page name |
 | `X-Hotspots` | `id:x,y,w,h;…` touch zones. ids: hex code → detail, `@boek`, `@radar`, `@terug`, `@later`, `@installeren` |
+| `X-Photo` | Detail page only: `x,y,w,h;https://…` Planespotters.net photo the client fetches itself and places unchanged at x,y (firmware ≥ 1.3.0, browser preview). The SVG holds a placeholder with the drawing, the photographer credit and a QR code to the photo page. |
+| `X-Photo-Link` | Planespotters.net page of that photo (browser preview makes the photo a link to it). |
 
 The firmware parses these in `firmware/main/main.c` (`on_http`, `parse_hotspots`, `open_hotspot`); see
 [firmware](/firmware/overview.md). Changing header names or hotspot ids is a **breaking change** for deployed screens.
@@ -60,3 +62,10 @@ frame in the background via `waitUntil`. Rendering the overview also records sig
 ```
 /api/frame?lat=51.2387&lon=5.1159&straal=40&plaats=Dessel&titel=Nu%20in%20de%20lucht&w=1024&h=600&format=jpg
 ```
+
+# Photos (lib/photos.js)
+Planespotters.net photo API terms (https://www.planespotters.net/photo/api) drive the design: the server may only fetch
+and cache the JSON (24 h); the displaying client must fetch the image itself, show it unchanged (no resize/crop/re-host,
+no storing beyond display), show the photographer next to it and, on a device without clickable surface, a QR code to
+the photo page; non-browser clients send a descriptive User-Agent with a contact URL. Only `thumbnail_large`
+(280 px high) is used, so photos appear on the detail page only; the overview keeps drawings.

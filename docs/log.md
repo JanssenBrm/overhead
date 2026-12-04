@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-04
+* **Update**: Real aircraft photos (Planespotters.net) on the detail page: `X-Photo` header, firmware 1.3.0 fetches and places the photo itself; browser preview overlays it (see `/api/frame.md`).
+
 ## 2026-11-28
 * **Update**: Black screen after replug fixed: flashed firmware 1.2.2 (LDO4 for the panel) on the attached screen, 4/4 power replugs OK.
 * **Creation**: OKF v0.2 documentation bundle in `docs/` covering system, API, lib, web pages, firmware and playbooks.

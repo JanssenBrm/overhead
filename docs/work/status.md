@@ -3,14 +3,16 @@ type: Work Status
 title: Current state and open work
 description: Running record of what is in progress, known issues and follow-ups, kept up to date by the agent.
 tags: [work, status]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-28T08:40:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 ---
-# State (2026-11-28)
-- Website + API live on Vercel; firmware **1.2.2** published for rev1 and rev3; the attached screen (rev1) runs 1.2.2.
+# State (2026-12-04)
+- Website + API live on Vercel; firmware **1.3.0** published for rev1 and rev3 (photos on the detail page).
 - Docs bundle created (this directory).
 
 # Open issues
-- None known.
+- Firmware 1.3.0 photo overlay is built but **not yet verified on hardware**: check the hardware JPEG decoder
+  accepts Planespotters thumbnails (baseline JPEG; progressive would fail and leave the drawing) and the stride
+  calculation in `display_decode` (log line `foto WxH`).
 
 # Resolved
 - **Black screen after replugging power** (fixed by firmware 1.2.2, verified 2026-11-28).
