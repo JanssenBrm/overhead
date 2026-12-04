@@ -42,7 +42,7 @@ Uses [adsb](/lib/adsb.md), [art](/lib/art.md), [sky + scenery](/lib/scenery.md),
 | `X-Aircraft` | aircraft count |
 | `X-Page` | rendered page name |
 | `X-Hotspots` | `id:x,y,w,h;…` touch zones. ids: hex code → detail, `@boek`, `@radar`, `@terug`, `@later`, `@installeren` |
-| `X-Photos` | All photos on this image, `x,y,w,h;https://…` joined by `|`. The client (firmware ≥ 1.4.0, browser preview) fetches each Planespotters.net photo itself and places it unchanged. The SVG holds a placeholder with the drawing, the photographer credit and a QR code per photo. |
+| `X-Photos` | All photos on this image, `x,y,w,h;https://…` joined by `|`. The client (firmware ≥ 1.4.0, browser preview) fetches each Planespotters.net photo itself and places it unchanged. The SVG holds a placeholder with the drawing and the photographer credit; tapping the credit (hotspot `@b<hex>`) opens `pagina=b<hex>`, a source page with a large QR code to the photo. |
 | `X-Photo-Links` | Planespotters.net pages of those photos, same order, joined by `|`. |
 | `X-Photo` / `X-Photo-Link` | Detail page only: the first photo, for firmware 1.3.x. |
 
@@ -70,6 +70,8 @@ and cache the JSON (24 h); the displaying client must fetch the image itself, sh
 no storing beyond display), show the photographer next to it and, on a device without clickable surface, a QR code to
 the photo page; non-browser clients send a descriptive User-Agent with a contact URL. Only `thumbnail_large`
 (280 px high) on the detail page and `thumbnail` (200 px wide) on the overview, both at native size.
-`weergave=foto` is the default view: the overview becomes a grid of up to 6 cards (3 × 2 on 1024 × 600), special
+`weergave=foto` is the default view: the overview becomes a grid of up to 8 cards (4 × 2 on 1024 × 600), special
 aircraft first, then nearest; the rest is counted in a line below. Firmware < 1.4.0 gets `schilderij` instead.
-QR codes use ECC L and whole pixels per module (2 px), otherwise they blur and do not scan.
+Bram chose not to show a QR code next to every photo: the credit line carries a small QR icon and a tap opens the
+source page with the QR (5 px per module, ECC L). Whether "tap to reveal" counts as an obvious way to reach the
+original under the Planespotters terms is an interpretation, not confirmed with Planespotters.

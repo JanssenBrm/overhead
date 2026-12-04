@@ -646,9 +646,8 @@ async function pageDetail(c, hex) {
   // Een echte foto als die er is (en het scherm hem zelf kan ophalen: vanaf firmware 1.3.0), anders de tekening
   const canPhoto = !c.q._fw || vcmp(c.q._fw, "1.3.0") >= 0;
   const ph = canPhoto ? await photoFor(a.hex) : null;
-  const qs = ph ? qrSize(ph.link) : 0, below = 12 * u + qs;
-  if (ph && ph.src && ph.w <= box.w && ph.h + below <= box.h + 30 * u) {
-    parts.push(photoBlock(c, a, ph, box, qs));
+  if (ph && ph.src && ph.w <= box.w && ph.h + 36 * u <= box.h + 30 * u) {
+    parts.push(photoBlock(c, a, ph, box));
   } else {
     parts.push(bigImage(c, a, box));
   }
@@ -713,75 +712,108 @@ function qrSvg(text, x, y, m = 2) {
 
 // Plek voor de foto van Planespotters.net. Wij tekenen de foto niet zelf (dat laten de voorwaarden niet toe):
 // het scherm of de browser zet hem er ongewijzigd overheen. Tot dan, of als dat niet lukt, staat de tekening er.
-function photoBlock(c, a, ph, box, qs) {
+// Bronvermelding onder een foto: "Foto: naam · planespotters.net" met een klein QR-teken ervoor.
+// Een tik erop opent de bronpagina met de QR-code naar de foto (zo blijft het origineel bereikbaar).
+function creditLine(c, a, ph, x, y, maxW, fs) {
+  const { u, theme } = c;
+  const ic = Math.round(fs * 0.95), gap = Math.round(fs * 0.4);
+  let t = `Foto: ${ph.by || "onbekend"} · planespotters.net`;
+  while (textW(t, "sans400", fs) > maxW - ic - gap && fs > 9 * u) fs -= 0.5 * u;
+  const s3 = ic / 7, out = [];
+  // QR-teken: drie hoekjes
+  for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x + qx * s3)}" y="${n(y - ic + qy * s3)}" width="${n(3 * s3)}" height="${n(3 * s3)}" fill="none" stroke="${theme.muted}" stroke-width="${n(s3 * 0.9)}"/>`);
+  out.push(`<rect x="${n(x + 4.6 * s3)}" y="${n(y - ic + 4.6 * s3)}" width="${n(1.8 * s3)}" height="${n(1.8 * s3)}" fill="${theme.muted}"/>`);
+  out.push(`<text x="${n(x + ic + gap)}" y="${n(y - fs * 0.08)}" ${fontAttrs("sans400")} font-size="${n(fs)}" fill="${theme.muted}">${esc(t)}</text>`);
+  // Vóór de andere zones, zodat deze tik voorgaat op "detail" of "terug"
+  c.hs.unshift({ id: `@b${a.hex}`, x: x - 4, y: y - ic - 9, w: Math.min(maxW, ic + gap + textW(t, "sans400", fs)) + 8, h: ic + 18 });
+  return out.join("");
+}
+
+// Plek voor de grote foto van Planespotters.net. Wij tekenen de foto niet zelf (dat laten de voorwaarden niet toe):
+// het scherm of de browser zet hem er ongewijzigd overheen. Tot dan, of als dat niet lukt, staat de tekening er.
+function photoBlock(c, a, ph, box) {
   const { u, theme } = c;
   const x = Math.round(box.x + (box.w - ph.w) / 2), y = Math.round(box.y);
   const out = [];
   out.push(`<rect x="${x}" y="${y}" width="${ph.w}" height="${ph.h}" fill="${theme.ink}" fill-opacity="0.05"/>`);
   out.push(bigImage(c, a, { x: x + 20 * u, y: y + 20 * u, w: ph.w - 40 * u, h: ph.h - 40 * u }));
-  const ty = y + ph.h + 12 * u;
-  out.push(qrSvg(ph.link, x + ph.w - qs, ty));
-  const tw = ph.w - qs - 16 * u;
-  let by = `Foto: ${ph.by || "onbekend"}`, fs = 15 * u;
-  while (textW(by, "sans500", fs) > tw && fs > 10 * u) fs -= 0.5 * u;
-  out.push(`<text x="${x}" y="${n(ty + 18 * u)}" ${fontAttrs("sans500")} font-size="${n(fs)}" fill="${theme.ink}">${esc(by)}</text>`);
-  out.push(`<text x="${x}" y="${n(ty + 40 * u)}" ${fontAttrs("mono400")} font-size="${n(11.5 * u)}" fill="${theme.muted}">planespotters.net</text>`);
+  out.push(creditLine(c, a, ph, x, y + ph.h + 26 * u, ph.w, 14 * u));
   c.photos.push({ x, y, w: ph.w, h: ph.h, src: ph.src, link: ph.link });
   return out.join("");
 }
 
-// Overzicht met foto's: kaartjes met de kleine foto (200 px breed, ongewijzigd, het scherm zet hem er zelf in),
-// rechts de QR-code naar de foto, onder de foto naam, type en fotograaf. Dichtstbij eerst; wat niet past telt mee
-// in een regel onderaan (bijzondere toestellen gaan voor). Zonder foto: de tekening in hetzelfde vak.
+// Bronpagina: de QR-code naar de foto op Planespotters.net, groot genoeg om met een gsm te scannen
+async function pageSource(c, hex) {
+  const { W, H, u, pad, theme } = c;
+  const parts = openSvg(c);
+  c.hs.push({ id: "@terug", x: 0, y: 0, w: W, h: H });
+  const a = c.list.find((x) => x.hex === hex);
+  const ph = await photoFor(hex);
+  if (!ph) {
+    parts.push(`<text x="${n(W / 2)}" y="${n(H / 2)}" text-anchor="middle" ${fontAttrs("sans600")} font-size="${n(24 * u)}" fill="${theme.ink}">Geen foto gevonden</text>`);
+  } else {
+    const m = 5, size = qrSize(ph.link, m), qx = Math.round(W / 2 - size - 30 * u), qy = Math.round((H - size) / 2 - 10 * u);
+    parts.push(qrSvg(ph.link, qx, qy, m));
+    const tx = W / 2 + 10 * u;
+    parts.push(`<text x="${n(tx)}" y="${n(qy + 30 * u)}" ${fontAttrs("mono400")} font-size="${n(12 * u)}" letter-spacing="${n(1.2 * u)}" fill="${theme.muted}">BRON VAN DE FOTO</text>`);
+    parts.push(`<text x="${n(tx)}" y="${n(qy + 66 * u)}" ${fontAttrs("sans600")} font-size="${n(26 * u)}" fill="${theme.ink}">${esc(ph.by || "Onbekende fotograaf")}</text>`);
+    parts.push(`<text x="${n(tx)}" y="${n(qy + 96 * u)}" ${fontAttrs("sans400")} font-size="${n(17 * u)}" fill="${theme.ink}">planespotters.net</text>`);
+    if (a) parts.push(`<text x="${n(tx)}" y="${n(qy + 124 * u)}" ${fontAttrs("sans400")} font-size="${n(15 * u)}" fill="${theme.muted}">${esc([a.callsign || a.reg, a.sp.model].filter(Boolean).join(" · "))}</text>`);
+    parts.push(`<text x="${n(tx)}" y="${n(qy + size - 10 * u)}" ${fontAttrs("sans400")} font-size="${n(14 * u)}" fill="${theme.muted}">Scan de code met je gsm om de foto te bekijken.</text>`);
+  }
+  backHint(c, parts);
+  return { svg: closeSvg(c, parts), refresh: 60 };
+}
+
+// Overzicht met foto's: kaartjes met de kleine foto (200 px breed, ongewijzigd: het scherm zet hem er zelf in),
+// eronder naam en type, hoogte en afstand, en de fotograaf (tik daarop voor de QR-code naar de foto).
+// Bijzondere toestellen eerst, dan de dichtstbije; wat niet past telt mee in een regel onderaan.
+// Zonder foto: de tekening in hetzelfde vak.
 async function photoGrid(c, parts, area) {
   const { u, theme, list } = c;
-  const PW = 200, PH = 136, gap = 8, capH = 40, gx = 20, gy = 14; // 200 x 133 is de gewone (3:2) foto
-  const sample = "https://www.planespotters.net/photo/1234567/xx-xxx-some-airline-boeing-737-8k2wl?utm_source=api";
-  const QW = qrSize(sample), cardW = PW + gap + QW, cardH = PH + 6 + capH;
+  const PW = 200, PH = 134, capH = 56, gx = 24, gy = 12; // 200 x 133 is de gewone (3:2) foto
+  const cardW = PW, cardH = PH + 6 + capH;
   const cols = Math.max(1, Math.floor((area.w + gx) / (cardW + gx)));
-  const rows = Math.max(1, Math.floor((area.h - 18 * u + gy) / (cardH + gy)));
-  const near = [...list].sort((a, b) => (badge(b, b.sp) ? 1 : 0) - (badge(a, a.sp) ? 1 : 0) || (a.dist ?? 999) - (b.dist ?? 999)).slice(0, cols * rows); // bijzondere toestellen altijd mee
+  const fitRows = (h) => Math.max(1, Math.floor((h + gy) / (cardH + gy)));
+  let rows = fitRows(area.h);
+  if (list.length > cols * rows) rows = fitRows(area.h - 18 * u); // ruimte voor "en nog ..."
+  const near = [...list].sort((a, b) => (badge(b, b.sp) ? 1 : 0) - (badge(a, a.sp) ? 1 : 0) || (a.dist ?? 999) - (b.dist ?? 999)).slice(0, cols * rows);
   const shots = await Promise.all(near.map((a) => photoFor(a.hex)));
+  const rest = list.length - near.length;
   const nRows = Math.ceil(near.length / cols);
   const totalH = nRows * cardH + (nRows - 1) * gy;
-  let y = Math.round(area.y + (area.h - 18 * u - totalH) / 2);
+  const y0 = Math.round(area.y + (area.h - (rest > 0 ? 18 * u : 0) - totalH) / 2);
   near.forEach((a, i) => {
     const col = i % cols, row = Math.floor(i / cols);
     const inRow = Math.min(cols, near.length - row * cols);
     const x = Math.round(area.x + (area.w - (inRow * cardW + (inRow - 1) * gx)) / 2 + col * (cardW + gx));
-    const cy = y + row * (cardH + gy);
+    const cy = y0 + row * (cardH + gy);
     const ph = shots[i], sm = ph?.small;
-    const fits = sm && sm.w <= PW && sm.h <= PH && qrSize(ph.link) <= QW + 6;
+    const fits = sm && sm.w <= PW && sm.h <= PH;
+    c.hs.push({ id: a.hex, x, y: cy, w: cardW, h: cardH });
+    const b = badge(a, a.sp);
+    if (b) parts.push(`<rect x="${x - 3}" y="${cy - 3}" width="${PW + 6}" height="${PH + 6}" rx="4" fill="${b.color}"/>`);
     parts.push(`<rect x="${x}" y="${cy}" width="${PW}" height="${PH}" fill="${theme.ink}" fill-opacity="0.05"/>`);
     parts.push(bigImage(c, a, { x: x + 10, y: cy + 12, w: PW - 20, h: PH - 24 }));
-    let ry = cy;
-    if (fits) {
-      const px = x + Math.round((PW - sm.w) / 2), py = cy + Math.round((PH - sm.h) / 2);
-      c.photos.push({ x: px, y: py, w: sm.w, h: sm.h, src: sm.src, link: ph.link });
-      parts.push(qrSvg(ph.link, x + PW + gap, cy));
-      ry = cy + qrSize(ph.link) + 8;
-    }
-    // Rechts: hoogte en afstand
-    const rx = x + PW + gap, fs = 12.5 * u;
-    const alt = a.onGround ? "grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 100) * 100)} ft` : "";
-    const where = a.dist != null ? `${km(a.dist)} km ${a.bearing != null ? windName(a.bearing) : ""}`.trim() : "";
-    [alt, where].filter(Boolean).forEach((t, k) => parts.push(`<text x="${rx}" y="${n(ry + fs + k * fs * 1.45)}" ${fontAttrs("mono400")} font-size="${n(fs)}" fill="${theme.ink}">${esc(t)}</text>`));
-    // Onder de foto: naam en type, dan de fotograaf
+    if (fits) c.photos.push({ x: x + Math.round((PW - sm.w) / 2), y: cy + Math.round((PH - sm.h) / 2), w: sm.w, h: sm.h, src: sm.src, link: ph.link });
+    let ty = cy + PH + 6;
     const name = a.callsign || a.reg || String(a.hex).toUpperCase();
     let line = `${name} · ${a.sp.model}`, lfs = 14.5 * u;
-    while (textW(line, "sans500", lfs) > cardW && lfs > 11 * u) lfs -= 0.5 * u;
-    parts.push(`<text x="${x}" y="${n(cy + PH + 6 + lfs)}" ${fontAttrs("sans500")} font-size="${n(lfs)}" fill="${theme.ink}">${esc(line)}</text>`);
-    const b = badge(a, a.sp);
-    const sub = fits ? `Foto: ${ph.by || "onbekend"} · planespotters.net` : b ? b.label : routeText(a, cardW, 11.5 * u);
-    let sfs = 11.5 * u;
-    while (textW(sub, "sans400", sfs) > cardW && sfs > 9 * u) sfs -= 0.5 * u;
-    parts.push(`<text x="${x}" y="${n(cy + PH + 6 + lfs + 6 * u + sfs)}" ${fontAttrs("sans400")} font-size="${n(sfs)}" fill="${theme.muted}">${esc(sub)}</text>`);
-    c.hs.push({ id: a.hex, x, y: cy, w: cardW, h: cardH });
+    while (textW(line, "sans500", lfs) > cardW && lfs > 10.5 * u) lfs -= 0.5 * u;
+    parts.push(`<text x="${x}" y="${n(ty + lfs)}" ${fontAttrs("sans500")} font-size="${n(lfs)}" fill="${theme.ink}">${esc(line)}</text>`);
+    ty += lfs + 6 * u;
+    const alt = a.onGround ? "aan de grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 100) * 100)} ft` : "";
+    const where = a.dist != null ? `${km(a.dist)} km ${a.bearing != null ? windName(a.bearing) : ""}`.trim() : "";
+    let meta = [alt, where].filter(Boolean).join(" · "), mfs = 12.5 * u;
+    if (b) meta = `${b.label} · ${meta}`;
+    while (textW(meta, "mono400", mfs) > cardW && mfs > 9.5 * u) mfs -= 0.5 * u;
+    parts.push(`<text x="${x}" y="${n(ty + mfs)}" ${fontAttrs("mono400")} font-size="${n(mfs)}" fill="${b ? b.color : theme.ink}">${esc(meta)}</text>`);
+    ty += mfs + 8 * u;
+    if (fits) parts.push(creditLine(c, a, ph, x, ty + 11 * u, cardW, 11 * u));
   });
-  const rest = list.length - near.length;
   if (rest > 0) {
     const t = `en nog ${rest} ${rest === 1 ? "toestel" : "toestellen"} verder weg · tik op de klok voor de radar`;
-    parts.push(`<text x="${n(c.W / 2)}" y="${n(y + totalH + 22 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(t)}</text>`);
+    parts.push(`<text x="${n(c.W / 2)}" y="${n(y0 + totalH + 22 * u)}" text-anchor="middle" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(t)}</text>`);
   }
 }
 
@@ -975,10 +1007,12 @@ async function pageUpdate(c) {
 }
 
 async function render(q) {
-  const page = ["detail", "radar", "boek", "update"].includes(q.pagina) ? q.pagina : "overzicht";
-  const hex = String(q.hex || "").toLowerCase().replace(/[^0-9a-f~]/g, "").slice(0, 8);
+  // pagina=b<hex> (aanraakzone "@b<hex>"): bron van de foto van dat toestel
+  const src = /^b([0-9a-f]{6})$/.exec(String(q.pagina || ""));
+  const page = src ? "bron" : ["detail", "radar", "boek", "update"].includes(q.pagina) ? q.pagina : "overzicht";
+  const hex = src ? src[1] : String(q.hex || "").toLowerCase().replace(/[^0-9a-f~]/g, "").slice(0, 8);
   const c = await context(q, { paintFor: page === "detail" ? (a) => a.hex === hex : page === "overzicht" ? null : () => false });
-  const out = page === "update" ? await pageUpdate(c) : page === "detail" ? await pageDetail(c, hex) : page === "radar" ? await pageRadar(c) : page === "boek" ? await pageBook(c) : await pageOverview(c);
+  const out = page === "bron" ? await pageSource(c, hex) : page === "update" ? await pageUpdate(c) : page === "detail" ? await pageDetail(c, hex) : page === "radar" ? await pageRadar(c) : page === "boek" ? await pageBook(c) : await pageOverview(c);
   // Aanraakzones voor het scherm: "id:x,y,w,h;..." (gehele pixels)
   const hs = c.hs.map((h) => `${h.id}:${Math.round(h.x)},${Math.round(h.y)},${Math.round(h.w)},${Math.round(h.h)}`).join(";");
   return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page, photos: c.photos };
