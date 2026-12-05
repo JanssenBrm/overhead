@@ -232,6 +232,8 @@ function measure(a, k, u, maxCap, theme, side = false) {
     lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
     const lh0 = (l) => l.h + fs * 0.15;
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
+    // Alles netjes binnen de randen van de foto: de foto is minstens zo breed als de gegevens eronder
+    if (img.w < capW0) { img.w = Math.ceil(capW0); img.h = Math.round(img.w / 1.5); }
     return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 8 * u, card: true };
   } else {
     if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
