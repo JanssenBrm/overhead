@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-05
+* **Update**: Photo cards left-aligned, compass on the right edge.
 * **Update**: Photo caption rebuilt as a block (large compass + distance left, details right); caption-beside-photo layout removed again.
 * **Update**: Photo view can put the caption beside the photo; chosen automatically when that gives larger photos.
 * **Update**: Photo view caption compacted with icons: direction, distance, trend and altitude on one line; badge becomes a coloured star.

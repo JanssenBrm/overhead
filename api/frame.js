@@ -207,15 +207,16 @@ function measure(a, k, u, maxCap, theme, side = false) {
   const b = badge(a, sp);
   const name = a.callsign || a.reg || String(a.hex).toUpperCase();
   if (a.photo) {
-    // Fotoweergave: onder de foto één blok. Links een groot kompas (pijl = waar kijken; groen = komt dichterbij,
-    // oranje = recht boven) met de afstand klein eronder; rechts naam, type, route en hoogte met stijgen/dalen.
+    // Fotoweergave: onder de foto één blok, links uitgelijnd met de foto. Links naam, type, route en hoogte met
+    // stijgen/dalen; rechts (tegen de rechterrand van de foto) een groot kompas (pijl = waar kijken; groen = komt
+    // dichterbij, oranje = recht boven) met de afstand klein eronder.
     const nfs = fs * 1.08, star = b ? nfs * 1.05 : 0;
-    const route = routeText(a, 150 * u, fs * 0.92);
+    const route = routeText(a, 118 * u, fs * 0.92); // lange stadsnamen: dan de luchthavencodes
     const [tk] = motion(a), afs = fs * 0.86;
     const alt = a.onGround ? "aan de grond" : a.alt == null ? "" : `${nf.format(Math.round(a.alt / 100) * 100)} ft`;
     const over = a.dist != null && a.dist < 2.5, ap = a.bearing != null && a.dist != null ? approach(a) : null;
     const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`, dfs = fs * 0.78;
-    const rose = a.bearing != null || over ? fs * 2.5 : 0;
+    const rose = a.bearing != null || over ? fs * 2.35 : 0;
     const leftW = rose ? Math.max(rose, textW(dist, "mono400", dfs)) : 0;
     const right = [
       { t: name, f: "mono500", s: nfs, star, color: b ? b.color : theme.ink, letter: 0.06 * nfs },
@@ -225,13 +226,13 @@ function measure(a, k, u, maxCap, theme, side = false) {
     ].filter(Boolean);
     const rw = Math.max(...right.map((r) => (r.star || 0) + (r.icon ? r.s * 1.1 : 0) + textW(r.t, r.f, r.s) + (r.letter || 0) * r.t.length));
     const rh = right.reduce((t, r) => t + r.s * 1.32, 0);
-    const lh = rose ? rose + dfs * 1.5 : 0, gap = leftW ? fs * 0.6 : 0;
-    lines.push({ kind: "block", right, rw, leftW, gap, rose, dist, dfs, over, coming: !!(ap && ap.coming), bearing: a.bearing, b, h: Math.max(rh, lh), w: leftW + gap + rw, fs });
+    const lh = rose ? rose + dfs * 1.5 : 0, gap = leftW ? fs * 1.1 : 0;
+    lines.push({ kind: "block", right, rw, leftW, gap, rose, dist, dfs, over, coming: !!(ap && ap.coming), bearing: a.bearing, b, h: Math.max(rh, lh), rh, w: rw + gap + leftW, fs });
     const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
     lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
     const lh0 = (l) => l.h + fs * 0.15;
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
-    return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 6 * u };
+    return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 8 * u, card: true };
   } else {
     if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
     lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
@@ -281,6 +282,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
   const lx = it.side ? x + it.img.w + it.sgap : null;
   const at = (w) => (it.side ? lx : cx - w / 2);
   if (it.side) { ix = x; iy = imgTop + (rowImgH - it.img.h) / 2; }
+  if (it.card) ix = x; // fotokaartje: foto, gegevens en fotograaf op één linkerrand
   it.ix = ix; it.iy = iy;
   if (it.img.kind === "photo") {
     out.push(bigImage(null, it.a, { x: ix + it.img.w * 0.06, y: iy + it.img.h * 0.1, w: it.img.w * 0.88, h: it.img.h * 0.8 }));
@@ -306,9 +308,11 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
     } else if (l.kind === "block") {
-      const fs = l.fs, x0 = at(l.w);
+      const fs = l.fs, x0 = x;
       if (l.rose) {
-        const R = l.rose / 2, rcx = x0 + l.leftW / 2, rcy = y + R;
+        // Kompas tegen de rechterrand van het kaartje, verticaal gecentreerd op de gegevens
+        const R = l.rose / 2, rcx = x + it.w - l.leftW / 2;
+        const rcy = y + Math.max(R, (l.rh - (l.rose + l.dfs * 1.5)) / 2 + R);
         const dc = l.over ? theme.descend : l.coming ? theme.climb : theme.ink;
         out.push(`<g transform="translate(${n(rcx)} ${n(rcy)})"><circle r="${n(R * 0.92)}" fill="${theme.ink}" fill-opacity="0.05" stroke="${theme.ink}" stroke-opacity="0.25" stroke-width="${n(Math.max(0.9, fs * 0.08))}"/>`);
         // windstreken als korte streepjes, noorden iets langer
@@ -319,9 +323,9 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
         if (l.over) out.push(`<circle r="${n(R * 0.22)}" fill="${dc}"/>`);
         else out.push(`<g transform="rotate(${Math.round(l.bearing)}) scale(${n((R * 0.95) / 12)})"><path d="M0 -8.6 4.6 5.2 0 2.8 -4.6 5.2Z" fill="${dc}"/></g>`);
         out.push(`</g>`);
-        if (l.dist) out.push(`<text x="${n(rcx)}" y="${n(y + l.rose + l.dfs * 1.15)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(l.dfs)}" fill="${dc}">${esc(l.dist)}</text>`);
+        if (l.dist) out.push(`<text x="${n(rcx)}" y="${n(rcy + R + l.dfs * 1.15)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(l.dfs)}" fill="${dc}">${esc(l.dist)}</text>`);
       }
-      let ry = y, rx = x0 + l.leftW + l.gap;
+      let ry = y, rx = x0;
       for (const r of l.right) {
         let tx = rx;
         if (r.star) { out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(tx)} ${n(ry + r.s * 0.12)}) scale(${n((r.s * 0.95) / 12)})"/>`); tx += r.star; }
@@ -349,7 +353,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (TICON[l.tk]) { out.push(`<path d="${TICON[l.tk]}" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(mid - fs * 0.42)}) scale(${n((fs * 0.82) / 12)})"/>`); tx += fs * 0.95; }
       if (l.alt) out.push(`<text x="${n(tx)}" y="${n(mid + l.ifs * 0.35)}" ${fontAttrs("mono400")} font-size="${n(l.ifs)}" fill="${c || theme.muted}">${esc(l.alt)}</text>`);
     } else if (l.kind === "credit") {
-      const x0 = at(l.w), mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
+      const x0 = it.card ? x : at(l.w), mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
       for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x0 + qx * q)}" y="${n(top + qy * q)}" width="${n(3 * q)}" height="${n(3 * q)}" fill="none" stroke="${theme.muted}" stroke-width="${n(q * 0.9)}"/>`);
       out.push(`<rect x="${n(x0 + 4.6 * q)}" y="${n(top + 4.6 * q)}" width="${n(1.8 * q)}" height="${n(1.8 * q)}" fill="${theme.muted}"/>`);
       out.push(`<text x="${n(x0 + l.cfs * 1.35)}" y="${n(mid + l.cfs * 0.34)}" ${fontAttrs("sans400")} font-size="${n(l.cfs)}" fill="${theme.muted}">${esc(l.text)}</text>`);
