@@ -1220,7 +1220,7 @@ async function pageBook(c) {
   const entry = await loadBook(c.lat, c.lon);
   const seen = { ...(entry.data.years[year] || {}) };
   // Wat nu in de lucht is, telt al mee (ook als het nog niet bewaard is)
-  for (const a of c.list) if (a.type && a.sp.known && !seen[a.type]) seen[a.type] = { first: "", model: a.sp.model, callsign: a.callsign, airline: a.airline };
+  for (const a of c.list) if (a.type && a.sp.known && !seen[a.type]) seen[a.type] = { first: "", model: a.sp.model, callsign: a.callsign, airline: a.airline, hex: a.hex };
   const parts = openSvg(c);
   c.hs.push({ id: "@terug", x: 0, y: 0, w: W, h: H });
   const types = Object.entries(seen).map(([t, r]) => ({ t, ...r, rare: RARE.has(t), len: T[t] ? T[t][2] : 30 }));
@@ -1232,24 +1232,46 @@ async function pageBook(c) {
   const rareN = types.filter((x) => x.rare).length;
   if (rareN) parts.push(`<text x="${n(W - pad)}" y="${n(pad + eFs + 40 * u)}" text-anchor="end" ${fontAttrs("sans500")} font-size="${n(18 * u)}" fill="#8a3ffc">waarvan ${rareN} zeldzaam</text>`);
 
-  // Raster met kaartjes: silhouet, model, datum van de eerste waarneming
+  // Raster met kaartjes: foto van het toestel van de eerste waarneming (of het silhouet), model, datum.
+  // Foto's vanaf firmware 1.5.0 en in de browser; het scherm houdt er 8 tegelijk bij, dus de eerste 8 kaartjes.
+  const withPhotos = !c.q._fw || vcmp(c.q._fw, "1.5.0") >= 0;
   const top = pad + 80 * u, wishH = 92 * u, bottom = H - pad - wishH - 10 * u;
-  const cols = 6, gap = 10 * u, cw = (W - pad * 2 - gap * (cols - 1)) / cols, ch = 92 * u;
+  const cols = 6, gap = 10 * u, cw = (W - pad * 2 - gap * (cols - 1)) / cols, ch = withPhotos ? 118 * u : 92 * u;
   const rows = Math.max(1, Math.floor((bottom - top + gap) / (ch + gap)));
   const shown = types.slice(0, cols * rows - (types.length > cols * rows ? 1 : 0));
   const fmtDay = (d) => (d ? new Intl.DateTimeFormat("nl-BE", { day: "numeric", month: "short" }).format(new Date(d + "T12:00:00")).replace(".", "") : "vandaag");
+  const MAXPH = 8;
+  const shots = withPhotos ? await Promise.all(shown.slice(0, MAXPH).map((x) => (x.hex ? photoFor(x.hex) : null))) : [];
   shown.forEach((x, i) => {
     const bx = pad + (i % cols) * (cw + gap), by = top + Math.floor(i / cols) * (ch + gap);
-    parts.push(`<rect x="${n(bx)}" y="${n(by)}" width="${n(cw)}" height="${n(ch)}" rx="${n(10 * u)}" fill="${theme.ink}" fill-opacity="0.05"${x.rare ? ` stroke="#8a3ffc" stroke-width="${n(2 * u)}"` : ""}/>`);
+    parts.push(`<rect x="${n(bx)}" y="${n(by)}" width="${n(cw)}" height="${n(ch)}" rx="${n(10 * u)}" fill="${c.night ? "#1c2128" : "#f6f2ea"}"${x.rare ? ` stroke="#8a3ffc" stroke-width="${n(2.5 * u)}"` : ""} filter="url(#sh)"/>`);
     const fake = { type: x.t, callsign: x.callsign || "", hex: "000000" };
     const sp = spec(fake);
-    const box = { x: bx + 10 * u, y: by + 8 * u, w: cw - 20 * u, h: 42 * u };
+    const ph = shots[i];
+    const pbox = withPhotos ? { x: Math.round(bx + 6 * u), y: Math.round(by + 6 * u), w: Math.round(cw - 12 * u), h: Math.round(ch - 50 * u) } : null;
+    const box = pbox ? { x: pbox.x + 8 * u, y: pbox.y + 6 * u, w: pbox.w - 16 * u, h: pbox.h - 12 * u } : { x: bx + 10 * u, y: by + 8 * u, w: cw - 20 * u, h: 42 * u };
     const k0 = 4, il0 = illustration(fake, sp, k0), k = k0 * Math.min(box.w / il0.w, box.h / il0.h), il = illustration(fake, sp, k);
-    parts.push(`<svg x="${n(box.x + (box.w - il.w) / 2)}" y="${n(box.y + (box.h - il.h))}" width="${n(il.w)}" height="${n(il.h)}" viewBox="${il.viewBox}" overflow="visible">${il.inner}</svg>`);
+    parts.push(`<svg x="${n(box.x + (box.w - il.w) / 2)}" y="${n(box.y + (box.h - il.h) / 2)}" width="${n(il.w)}" height="${n(il.h)}" viewBox="${il.viewBox}" overflow="visible">${il.inner}</svg>`);
+    let credit = "";
+    if (ph && pbox) {
+      const src = ph.small && ph.small.w >= pbox.w && ph.small.h >= pbox.h ? ph.small.src : ph.src || ph.small?.src;
+      if (src) {
+        c.photos.push({ ...pbox, src, link: ph.link, cover: true });
+        credit = ph.by || "planespotters.net";
+        // Tik op een kaartje met foto: de bron van de foto (QR-code)
+        c.hs.unshift({ id: `@b${x.hex}`, x: bx, y: by, w: cw, h: ch });
+      }
+    }
     let m = x.model || sp.model;
     while (textW(m, "sans500", 12.5 * u) > cw - 14 * u && m.length > 4) m = m.slice(0, -2) + "…";
-    parts.push(`<text x="${n(bx + cw / 2)}" y="${n(by + 68 * u)}" text-anchor="middle" ${fontAttrs("sans500")} font-size="${n(12.5 * u)}" fill="${theme.ink}">${esc(m)}</text>`);
-    parts.push(`<text x="${n(bx + cw / 2)}" y="${n(by + 84 * u)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(10.5 * u)}" fill="${x.rare ? "#8a3ffc" : theme.muted}">${esc(fmtDay(x.first))}</text>`);
+    const ty = by + ch - (withPhotos ? 26 * u : 24 * u);
+    parts.push(`<text x="${n(bx + cw / 2)}" y="${n(ty)}" text-anchor="middle" ${fontAttrs("sans500")} font-size="${n(12.5 * u)}" fill="${theme.ink}">${esc(m)}</text>`);
+    const fits = (t) => textW(t, "mono400", 10 * u) <= cw - 10 * u;
+    let sub = fmtDay(x.first) + (credit ? ` · foto ${credit}` : "");
+    // Te lang: voornaam afkorten ("G. Griem"), dan pas inkorten
+    if (!fits(sub) && credit.includes(" ")) sub = `${fmtDay(x.first)} · foto ${credit[0]}. ${credit.split(" ").slice(1).join(" ")}`;
+    while (!fits(sub) && sub.length > 8) sub = sub.slice(0, -2) + "…";
+    parts.push(`<text x="${n(bx + cw / 2)}" y="${n(ty + 15 * u)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(10 * u)}" fill="${x.rare ? "#8a3ffc" : theme.muted}">${esc(sub)}</text>`);
   });
   if (types.length > shown.length) {
     const i = shown.length, bx = pad + (i % cols) * (cw + gap), by = top + Math.floor(i / cols) * (ch + gap);

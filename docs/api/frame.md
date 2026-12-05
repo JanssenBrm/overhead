@@ -95,3 +95,10 @@ progress line with the aircraft at its position along the route, the photo (2:1,
 altitude/speed/size beside it, a bottom strip (type, registration, callsign, first flight), a perforation with
 notches, and a stub with the route map, a compass (where to look) and a decorative barcode from the callsign.
 Older firmware and portrait screens keep `pageDetailClassic`.
+
+# Logbook (pagina=boek) with photos
+Book records now store the `hex` of the first sighting (older records get it the next time that type is seen; one
+extra Blob write per type). Firmware ≥ 1.5.0 and browsers show the Planespotters photo of that aircraft on the first
+8 cards (the screen keeps 8 photos in memory), cropped to the card; the date line carries "foto <photographer>"
+(first name abbreviated when needed). Tapping a card with a photo opens its source page (`@b<hex>`). Cards are taller
+(118 px), so 2 rows (12 cards) fit instead of 3.
