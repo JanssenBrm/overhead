@@ -207,9 +207,31 @@ function measure(a, k, u, maxCap, theme, side = false) {
   const b = badge(a, sp);
   const name = a.callsign || a.reg || String(a.hex).toUpperCase();
   if (a.photo) {
-    // Compact (fotoweergave): het label van een bijzonder toestel wordt een gekleurd sterretje voor de naam
+    // Fotoweergave: onder de foto één blok. Links een groot kompas (pijl = waar kijken; groen = komt dichterbij,
+    // oranje = recht boven) met de afstand klein eronder; rechts naam, type, route en hoogte met stijgen/dalen.
     const nfs = fs * 1.08, star = b ? nfs * 1.05 : 0;
-    lines.push({ kind: "name", text: name, b, star, nfs, h: nfs * 1.3, w: star + textW(name, "mono500", nfs) + 0.06 * nfs * name.length });
+    const route = routeText(a, 150 * u, fs * 0.92);
+    const [tk] = motion(a), afs = fs * 0.86;
+    const alt = a.onGround ? "aan de grond" : a.alt == null ? "" : `${nf.format(Math.round(a.alt / 100) * 100)} ft`;
+    const over = a.dist != null && a.dist < 2.5, ap = a.bearing != null && a.dist != null ? approach(a) : null;
+    const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`, dfs = fs * 0.78;
+    const rose = a.bearing != null || over ? fs * 2.5 : 0;
+    const leftW = rose ? Math.max(rose, textW(dist, "mono400", dfs)) : 0;
+    const right = [
+      { t: name, f: "mono500", s: nfs, star, color: b ? b.color : theme.ink, letter: 0.06 * nfs },
+      { t: sp.model, f: "sans500", s: fs, color: theme.ink },
+      { t: route, f: "sans400", s: fs * 0.92, color: theme.muted },
+      alt ? { t: alt, f: "mono400", s: afs, color: theme[tk] || theme.muted, icon: TICON[tk] ? tk : null } : null,
+    ].filter(Boolean);
+    const rw = Math.max(...right.map((r) => (r.star || 0) + (r.icon ? r.s * 1.1 : 0) + textW(r.t, r.f, r.s) + (r.letter || 0) * r.t.length));
+    const rh = right.reduce((t, r) => t + r.s * 1.32, 0);
+    const lh = rose ? rose + dfs * 1.5 : 0, gap = leftW ? fs * 0.6 : 0;
+    lines.push({ kind: "block", right, rw, leftW, gap, rose, dist, dfs, over, coming: !!(ap && ap.coming), bearing: a.bearing, b, h: Math.max(rh, lh), w: leftW + gap + rw, fs });
+    const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
+    lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
+    const lh0 = (l) => l.h + fs * 0.15;
+    const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
+    return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 6 * u };
   } else {
     if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
     lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
@@ -217,7 +239,7 @@ function measure(a, k, u, maxCap, theme, side = false) {
   lines.push({ kind: "text", text: sp.model, font: "sans500", size: fs, color: theme.ink });
   lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
   // Waar moet ik kijken
-  if (a.bearing != null && a.dist != null && !a.photo) { // fotoweergave: zie de regel met icoontjes hieronder
+  if (a.bearing != null && a.dist != null) {
     const over = a.dist < 2.5, ap = approach(a);
     let st = "";
     if (over) st = "recht boven";
@@ -230,28 +252,6 @@ function measure(a, k, u, maxCap, theme, side = false) {
     const roseW = fs * 1.55;
     const w = roseW + fs * 0.35 + textW(main, "mono400", fs * 0.9) + textW(stText, "sans400", fs * 0.88);
     lines.push({ kind: "dir", h: fs * 1.6, w, bearing: a.bearing, main, stText, near: !!(ap && ap.coming), over, roseW, fs });
-  }
-  // Fotoweergave: richting, afstand, hoogte en stijgen/dalen op één regel met icoontjes.
-  // Het pijltje in het kompasje wijst waar je moet kijken; groen = komt dichterbij, oranje = recht boven.
-  if (a.photo) {
-    const [tk] = motion(a), ifs = fs * 0.84, roseW = fs * 1.25;
-    const ap = a.bearing != null && a.dist != null ? approach(a) : null;
-    const over = a.dist != null && a.dist < 2.5;
-    const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`;
-    const alt = a.onGround ? "grond" : a.alt == null ? "" : `${nf.format(Math.round(a.alt / 100) * 100)} ft`;
-    const hasRose = a.bearing != null && !over;
-    const w = (hasRose ? roseW + fs * 0.2 : 0) + textW(dist, "mono400", ifs) + fs * 0.5 + (TICON[tk] ? fs * 0.95 : 0) + textW(alt, "mono400", ifs);
-    lines.push({ kind: "info", h: fs * 1.5, w, fs, ifs, roseW, hasRose, bearing: a.bearing, coming: !!(ap && ap.coming), over, dist, alt, tk });
-    if (a.photo) {
-      const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
-      lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
-    }
-    const lh0 = (l) => (l.kind === "text" ? l.size * 1.3 : l.h + fs * 0.15);
-    const capH0 = lines.reduce((t, l) => t + lh0(l), 0);
-    const capW0 = Math.max(...lines.map((l) => (l.kind === "text" ? textW(l.text, l.font, l.size) + (l.letter || 0) * l.text.length : l.w)));
-    // side: onderschrift naast de foto in plaats van eronder (het scherm is breed)
-    if (side) return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, side: true, sgap: 10 * u, w: img.w + 10 * u + capW0, gap: 0 };
-    return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 5 * u };
   }
   // Hoogte en stijgen/dalen/cruise
   const [tk, tl] = motion(a);
@@ -305,6 +305,30 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       let tx = x0 + l.roseW + fs * 0.35;
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
+    } else if (l.kind === "block") {
+      const fs = l.fs, x0 = at(l.w);
+      if (l.rose) {
+        const R = l.rose / 2, rcx = x0 + l.leftW / 2, rcy = y + R;
+        const dc = l.over ? theme.descend : l.coming ? theme.climb : theme.ink;
+        out.push(`<g transform="translate(${n(rcx)} ${n(rcy)})"><circle r="${n(R * 0.92)}" fill="${theme.ink}" fill-opacity="0.05" stroke="${theme.ink}" stroke-opacity="0.25" stroke-width="${n(Math.max(0.9, fs * 0.08))}"/>`);
+        // windstreken als korte streepjes, noorden iets langer
+        for (let d = 0; d < 360; d += 45) {
+          const L = d === 0 ? 0.26 : d % 90 === 0 ? 0.17 : 0.1, a0 = (d * Math.PI) / 180;
+          out.push(`<line x1="${n(Math.sin(a0) * R * 0.92)}" y1="${n(-Math.cos(a0) * R * 0.92)}" x2="${n(Math.sin(a0) * R * (0.92 - L))}" y2="${n(-Math.cos(a0) * R * (0.92 - L))}" stroke="${theme.ink}" stroke-opacity="${d === 0 ? 0.6 : 0.3}" stroke-width="${n(fs * 0.08)}"/>`);
+        }
+        if (l.over) out.push(`<circle r="${n(R * 0.22)}" fill="${dc}"/>`);
+        else out.push(`<g transform="rotate(${Math.round(l.bearing)}) scale(${n((R * 0.95) / 12)})"><path d="M0 -8.6 4.6 5.2 0 2.8 -4.6 5.2Z" fill="${dc}"/></g>`);
+        out.push(`</g>`);
+        if (l.dist) out.push(`<text x="${n(rcx)}" y="${n(y + l.rose + l.dfs * 1.15)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(l.dfs)}" fill="${dc}">${esc(l.dist)}</text>`);
+      }
+      let ry = y, rx = x0 + l.leftW + l.gap;
+      for (const r of l.right) {
+        let tx = rx;
+        if (r.star) { out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(tx)} ${n(ry + r.s * 0.12)}) scale(${n((r.s * 0.95) / 12)})"/>`); tx += r.star; }
+        if (r.icon) { out.push(`<path d="${TICON[r.icon]}" fill="none" stroke="${r.color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(ry + r.s * 0.22)}) scale(${n((r.s * 0.92) / 12)})"/>`); tx += r.s * 1.1; }
+        out.push(`<text x="${n(tx)}" y="${n(ry + r.s)}" ${fontAttrs(r.f)} font-size="${n(r.s)}" fill="${r.color}"${r.letter ? ` letter-spacing="${n(r.letter)}"` : ""}>${esc(r.t)}</text>`);
+        ry += r.s * 1.32;
+      }
     } else if (l.kind === "name") {
       const x0 = at(l.w);
       if (l.b) out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(x0)} ${n(y + l.nfs * 0.12)}) scale(${n((l.nfs * 0.95) / 12)})"/>`);
@@ -495,11 +519,6 @@ async function pageOverview(c) {
       return got;
     };
     best = search(false);
-    // Met foto's ook proberen met het onderschrift ernaast: wat de grootste foto's geeft, wint
-    if (scaled && list.some((a) => a.photo)) {
-      const side = search(true);
-      if (side && (!best || side.k > best.k * 1.05)) best = side;
-    }
     if (!best) best = layout(order, 0.2, area, u, theme);
   }
 
