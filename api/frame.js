@@ -184,18 +184,17 @@ function illustration(a, sp, kk) {
   return { w: Number(m[1]), h: Number(m[2]), viewBox: m[3], inner };
 }
 
-const PHOTO_ASPECT = 2; // breedte / hoogte van de foto's op het overzicht
-function measure(a, k, u, maxCap, theme, side = false) {
+function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
   const sp = a.sp;
   const minW = 46 * u;
   const imgW = Math.max(minW, sp.len * k);
   let img;
   if (a.photo) {
     // Zoals op de website: het toestel vult ± 75% van de fotobreedte, bijgesneden tot het vak vol is.
-    // Breder dan de foto zelf (2:1 in plaats van 3:2): toestellen zijn breed en laag, en zo passen twee rijen.
+    // Verhouding (3:2 tot 2:1) kiest de opmaak: zie pageOverview.
     // Nooit groter dan de grote foto van Planespotters (420 px): het scherm vergroot niet.
     const pw = Math.round(Math.min(a.photo.w || 420, Math.max(70 * u, imgW / 0.75)));
-    img = { kind: "photo", w: pw, h: Math.round(pw / PHOTO_ASPECT) };
+    img = { kind: "photo", w: pw, h: Math.round(pw / aspect) };
   } else if (a.cut) img = { kind: "paint", w: imgW, h: (imgW * a.cut.h) / a.cut.w };
   else {
     const kk = Math.max(k, minW / sp.len);
@@ -235,7 +234,8 @@ function measure(a, k, u, maxCap, theme, side = false) {
     const lh0 = (l) => l.h + fs * 0.15;
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
     // Alles netjes binnen de randen van de foto: de foto is minstens zo breed als de gegevens eronder
-    if (img.w < capW0) { img.w = Math.ceil(capW0); img.h = Math.round(img.w / PHOTO_ASPECT); }
+    if (!side && img.w < capW0) { img.w = Math.ceil(capW0); img.h = Math.round(img.w / aspect); }
+    if (side) return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, side: true, sgap: 14 * u, w: img.w + 14 * u + capW0, gap: 0 };
     return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 8 * u, card: true };
   } else {
     if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
@@ -312,7 +312,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
     } else if (l.kind === "block") {
-      const fs = l.fs, x0 = x;
+      const fs = l.fs, x0 = it.side ? lx : x;
       if (l.rose) {
         // Kompas tegen de rechterrand van het kaartje, verticaal gecentreerd op de gegevens
         const R = l.rose / 2, rcx = x + it.w - l.leftW / 2;
@@ -357,7 +357,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (TICON[l.tk]) { out.push(`<path d="${TICON[l.tk]}" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(mid - fs * 0.42)}) scale(${n((fs * 0.82) / 12)})"/>`); tx += fs * 0.95; }
       if (l.alt) out.push(`<text x="${n(tx)}" y="${n(mid + l.ifs * 0.35)}" ${fontAttrs("mono400")} font-size="${n(l.ifs)}" fill="${c || theme.muted}">${esc(l.alt)}</text>`);
     } else if (l.kind === "credit") {
-      const x0 = it.card ? x : at(l.w), mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
+      const x0 = it.side ? lx : it.card ? x : at(l.w), mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
       for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x0 + qx * q)}" y="${n(top + qy * q)}" width="${n(3 * q)}" height="${n(3 * q)}" fill="none" stroke="${theme.muted}" stroke-width="${n(q * 0.9)}"/>`);
       out.push(`<rect x="${n(x0 + 4.6 * q)}" y="${n(top + 4.6 * q)}" width="${n(1.8 * q)}" height="${n(1.8 * q)}" fill="${theme.muted}"/>`);
       out.push(`<text x="${n(x0 + l.cfs * 1.35)}" y="${n(mid + l.cfs * 0.34)}" ${fontAttrs("sans400")} font-size="${n(l.cfs)}" fill="${theme.muted}">${esc(l.text)}</text>`);
@@ -377,8 +377,8 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
 }
 
 /* ---------- Opmaak: grootste schaal zoeken waarbij alles op het scherm past ---------- */
-function layout(list, k, area, u, theme, side = false, perRow = Infinity) {
-  const items = list.map((a) => ({ a, ...measure(a, k, u, (side ? 150 : 120) * u, theme, side) }));
+function layout(list, k, area, u, theme, side = false, perRow = Infinity, aspect = 1.5) {
+  const items = list.map((a) => ({ a, ...measure(a, k, u, (side ? 150 : 120) * u, theme, side, aspect) }));
   const gx = (items.some((i) => i.img.kind === "photo") ? 14 : 22) * u, gy = 14 * u; // foto's: dichter bij elkaar
   const rows = [];
   let row = [], rw = 0;
@@ -517,19 +517,33 @@ async function pageOverview(c) {
   }
   let best = null;
   if (order.length && (c.view !== "foto" || scaled)) {
-    // Foto's: vanaf 4 toestellen over minstens twee rijen (evenwichtiger beeld, minder lege hemel)
-    const perRow = scaled && order.length >= 4 ? Math.ceil(order.length / 2) : Infinity;
-    const search = (side) => {
+    const search = (perRow = Infinity, aspect = 1.5, side = false) => {
       let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len, got = null;
       for (let i = 0; i < 14; i++) {
         const mid = (lo + hi) / 2;
-        const l = layout(order, mid, area, u, theme, side, perRow);
+        const l = layout(order, mid, area, u, theme, side, perRow, aspect);
         if (l) { got = l; got.k = mid; lo = mid; } else hi = mid;
       }
       return got;
     };
-    best = search(false);
-    if (!best) best = layout(order, 0.2, area, u, theme, false, perRow);
+    if (scaled) {
+      // Foto's: verschillende opmaken proberen (1 tot 4 rijen, foto's 3:2 tot 2:1) en de opmaak nemen
+      // waarbij de foto's samen het meeste van het scherm bedekken (foto's 3:2 tot 2,3:1)
+      const area2 = (l) => l.rows.reduce((t, r) => t + r.reduce((q, i) => q + i.img.w * i.img.h, 0), 0);
+      let bestScore = -1;
+      for (let rows = 1; rows <= Math.min(5, order.length); rows++) {
+        for (const aspect of [1.5, 1.75, 2, 2.3]) {
+          // onderschrift onder de foto, of ernaast (dat laatste helpt bij veel toestellen: dan is de hoogte op)
+          for (const side of [false, true]) {
+            const l = search(Math.ceil(order.length / rows), aspect, side);
+            if (!l || l.rows.length !== rows) continue;
+            const sc = area2(l);
+            if (sc > bestScore) { bestScore = sc; best = l; }
+          }
+        }
+      }
+    } else best = search();
+    if (!best) best = layout(order, 0.2, area, u, theme);
   }
 
   // Bijzonder toestel in beeld? Dan een gekleurde rand en een melding in de kop
@@ -562,9 +576,13 @@ async function pageOverview(c) {
   } else if (c.view === "foto" && !scaled) {
     await photoGrid(c, parts, area);
   } else {
-    let y = area.y + (area.h - best.total) / 2;
+    // Met foto's: de overblijvende ruimte gelijk verdelen tussen de rijen en tussen de kaartjes in een rij
+    const spread = scaled;
+    const vfree = area.h - best.total, vgap = spread ? Math.min(vfree / (best.rows.length + 1), 70 * u) : 0;
+    let y = area.y + (spread ? (area.h - best.total - vgap * (best.rows.length - 1)) / 2 : (area.h - best.total) / 2);
     for (const r of best.rows) {
-      let x = area.x + (area.w - r.w) / 2;
+      const hfree = area.w - r.w, hgap = spread && r.length > 1 ? Math.min(hfree / (r.length - 1), 140 * u) : 0;
+      let x = area.x + (area.w - r.w - hgap * (r.length - 1)) / 2;
       for (const it of r) {
         if (it.img.kind === "paint") it.uri = it.a.uri;
         parts.push(drawItem(it, x, y, r.imgH, theme));
@@ -577,9 +595,9 @@ async function pageOverview(c) {
           const cb = it.creditBox;
           if (cb) c.hs.unshift({ id: `@b${it.a.hex}`, x: cb.x - 6, y: cb.y - 6, w: cb.w + 12, h: cb.h + 12 });
         }
-        x += it.w + best.gx;
+        x += it.w + best.gx + hgap;
       }
-      y += r.imgH + r.capH + best.gy;
+      y += r.imgH + r.capH + best.gy + vgap;
     }
   }
   return { svg: closeSvg(c, parts), alert: !!special, refresh: 60 };

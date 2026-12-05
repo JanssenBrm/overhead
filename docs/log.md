@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-05
+* **Update**: Photo view layout chosen dynamically (rows × ratio × caption position) to maximise photo area; fixed two-row rule removed.
 * **Update**: Photo view: from 4 aircraft at least two rows (Bram's choice, trial); photos cropped 2:1 so two rows fit.
 * **Update**: Photo at least as wide as its caption, so everything aligns with the photo edges.
 * **Update**: Photo cards left-aligned, compass on the right edge.
