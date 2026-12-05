@@ -85,3 +85,11 @@ source page with the QR (5 px per module, ECC L). Whether "tap to reveal" counts
 original under the Planespotters terms is an interpretation, not confirmed with Planespotters.
 
 Bram chose to scale and crop photos like the website does (2026-12-04), knowing the terms may require them unchanged.
+
+# Detail page as a boarding pass (pageDetail)
+Firmware ≥ 1.5.0 and browsers (landscape only) get the detail page as a boarding pass: paper ticket with a coloured
+band (airline or operator; badge colour for special aircraft), big FROM → TO airport codes with city names and a
+progress line with the aircraft at its position along the route, the photo (2:1, cropped, `,1` in `X-Photos`) with
+altitude/speed/size beside it, a bottom strip (type, registration, callsign, first flight), a perforation with
+notches, and a stub with the route map, a compass (where to look) and a decorative barcode from the callsign.
+Older firmware and portrait screens keep `pageDetailClassic`.

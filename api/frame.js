@@ -270,6 +270,7 @@ function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
   return { img, lines, lh, capH, capW, fs, w: Math.max(img.w, capW), gap: 5 * u };
 }
 
+const PLANE_ICON = "M0 -9 1.3 -7.6 1.3 -2.6 8 1.6 8 3.2 1.3 1.2 1.3 5.6 3.4 7.2 3.4 8.4 0 7.6 -3.4 8.4 -3.4 7.2 -1.3 5.6 -1.3 1.2 -8 3.2 -8 1.6 -1.3 -2.6 -1.3 -7.6Z";
 const TICON = {
   climb: "M2.5 9.5 9.5 2.5M4.5 2.5h5v5",
   descend: "M2.5 2.5 9.5 9.5M9.5 4.5v5h-5",
@@ -603,7 +604,157 @@ async function pageOverview(c) {
   return { svg: closeSvg(c, parts), alert: !!special, refresh: 60 };
 }
 
-/* ---------- Pagina: detail van één toestel ---------- */
+/* ---------- Pagina: detail als instapkaart ---------- */
+// Een papieren instapkaart: gekleurde band bovenaan, groot VAN → NAAR, de foto met de cijfers ernaast,
+// een perforatie en rechts een afscheurstrook met het routekaartje, het kompas en een (sier)streepjescode.
+// Vanaf firmware 1.5.0 (foto's bijsnijden) en in de browser; oudere schermen en staande schermen: pageDetailClassic.
+async function pageDetail(c, hex) {
+  const { W, H, u, theme, night } = c;
+  if ((c.q._fw && vcmp(c.q._fw, "1.5.0") < 0) || W < H * 1.3) return pageDetailClassic(c, hex);
+  const a = c.list.find((x) => x.hex === hex);
+  if (!a) return pageDetailClassic(c, hex);
+  const parts = openSvg(c);
+  c.hs.push({ id: "@terug", x: 0, y: 0, w: W, h: H });
+  const b = badge(a, a.sp);
+  const paper = night ? "#1c2128" : "#f6f2ea", band = b ? b.color : night ? "#2a3a52" : "#173a63";
+  const ink = theme.ink, muted = theme.muted, line = night ? "#3a424c" : "#d8d1c4";
+  const X = 22 * u, Y = 20 * u, TW = W - 44 * u, TH = H - 62 * u, R = 16 * u, BH = 54 * u;
+  const cut = X + TW * 0.705; // perforatie
+  const nr = 13 * u;
+
+  // Kaart met twee halve cirkels uit de rand bij de perforatie
+  parts.push(`<defs><mask id="tk"><rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/><circle cx="${n(cut)}" cy="${n(Y)}" r="${n(nr)}" fill="#000"/><circle cx="${n(cut)}" cy="${n(Y + TH)}" r="${n(nr)}" fill="#000"/></mask>` +
+    `<clipPath id="tkc"><rect x="${n(X)}" y="${n(Y)}" width="${n(TW)}" height="${n(TH)}" rx="${n(R)}"/></clipPath></defs>`);
+  parts.push(`<g mask="url(#tk)" filter="url(#sh)"><g clip-path="url(#tkc)"><rect x="${n(X)}" y="${n(Y)}" width="${n(TW)}" height="${n(TH)}" fill="${paper}"/>` +
+    `<rect x="${n(X)}" y="${n(Y)}" width="${n(TW)}" height="${n(BH)}" fill="${band}"/></g></g>`);
+  parts.push(`<line x1="${n(cut)}" y1="${n(Y + nr + 4 * u)}" x2="${n(cut)}" y2="${n(Y + TH - nr - 4 * u)}" stroke="${line}" stroke-width="${n(2 * u)}" stroke-dasharray="${n(2 * u)} ${n(7 * u)}" stroke-linecap="round"/>`);
+
+  // Band: maatschappij links, "INSTAPKAART" rechts, en op de strook de roepnaam
+  const L = X + 26 * u, Rm = cut - 24 * u, S = cut + 22 * u, Sr = X + TW - 22 * u;
+  const airline = a.airline || a.operator || (b ? (b.label === "militair" ? "Militaire vlucht" : "Bijzonder toestel") : "Overvlucht");
+  let afs = 21 * u;
+  while (textW(airline, "sans600", afs) > Rm - L - 190 * u && afs > 13 * u) afs -= 0.5 * u;
+  parts.push(`<text x="${n(L)}" y="${n(Y + BH / 2 + afs * 0.36)}" ${fontAttrs("sans600")} font-size="${n(afs)}" fill="#fff">${esc(airline)}</text>`);
+  const tag = `${b ? b.label.toUpperCase() + " · " : ""}INSTAPKAART`, tagW = textW(tag, "mono500", 12.5 * u) + tag.length * 2.4 * u;
+  parts.push(`<text x="${n(Rm)}" y="${n(Y + BH / 2 + 4.5 * u)}" text-anchor="end" ${fontAttrs("mono500")} font-size="${n(12.5 * u)}" letter-spacing="${n(2.4 * u)}" fill="#fff" fill-opacity="0.85">${esc(tag)}</text>`);
+  if (b) parts.push(`<path d="${STAR}" fill="#fff" transform="translate(${n(Rm - tagW - 18 * u)} ${n(Y + BH / 2 - 7 * u)}) scale(${n((13 * u) / 12)})"/>`);
+  const name = a.callsign || a.reg || String(a.hex).toUpperCase();
+  parts.push(`<text x="${n(S)}" y="${n(Y + BH / 2 + 7 * u)}" ${fontAttrs("mono500")} font-size="${n(20 * u)}" letter-spacing="${n(1.5 * u)}" fill="#fff">${esc(name)}</text>`);
+  parts.push(`<g transform="translate(${n(Sr - 22 * u)} ${n(Y + BH / 2)}) rotate(90) scale(${n(1.5 * u)})"><path d="${PLANE_ICON}" fill="#fff" fill-opacity="0.9"/></g>`);
+
+  // VAN → NAAR
+  const lab = (t, x, y, anchor = "start") => parts.push(`<text x="${n(x)}" y="${n(y)}" text-anchor="${anchor}" ${fontAttrs("mono400")} font-size="${n(11 * u)}" letter-spacing="${n(1.6 * u)}" fill="${muted}">${esc(t.toUpperCase())}</text>`);
+  const val = (t, x, y, fs, maxW, font = "sans500", anchor = "start", color = ink) => {
+    let f = fs;
+    while (textW(t, font, f) > maxW && f > fs * 0.6) f -= 0.5 * u;
+    parts.push(`<text x="${n(x)}" y="${n(y)}" text-anchor="${anchor}" ${fontAttrs(font)} font-size="${n(f)}" fill="${color}">${esc(t)}</text>`);
+  };
+  const ry = Y + BH + 30 * u;
+  const from = a.route?.from, to = a.route?.to;
+  const code = (p) => p?.iata || p?.icao || "???";
+  lab("Van", L, ry); lab("Naar", Rm, ry, "end");
+  parts.push(`<text x="${n(L)}" y="${n(ry + 52 * u)}" ${fontAttrs("mono500")} font-size="${n(52 * u)}" letter-spacing="${n(2 * u)}" fill="${ink}">${esc(code(from))}</text>`);
+  parts.push(`<text x="${n(Rm)}" y="${n(ry + 52 * u)}" text-anchor="end" ${fontAttrs("mono500")} font-size="${n(52 * u)}" letter-spacing="${n(2 * u)}" fill="${ink}">${esc(code(to))}</text>`);
+  const cw = (Rm - L) * 0.36;
+  val(from?.city || (a.route ? "" : "vertrek onbekend"), L, ry + 76 * u, 15 * u, cw, "sans400", "start", muted);
+  val(to?.city || (a.route ? "" : "bestemming onbekend"), Rm, ry + 76 * u, 15 * u, cw, "sans400", "end", muted);
+  // Stippellijn met het vliegtuigje ertussen, op de plek waar het nu is (deel van de route)
+  const lx0 = L + textW(code(from), "mono500", 52 * u) + 2 * u * code(from).length + 18 * u;
+  const lx1 = Rm - textW(code(to), "mono500", 52 * u) - 2 * u * code(to).length - 18 * u, ly = ry + 34 * u;
+  let frac = 0.5;
+  if (from?.lat != null && to?.lat != null) {
+    const d1 = distKm(from.lat, from.lon, a.lat, a.lon), d2 = distKm(a.lat, a.lon, to.lat, to.lon);
+    frac = clamp(d1 / Math.max(1, d1 + d2), 0.06, 0.94);
+  }
+  const px = lx0 + (lx1 - lx0) * frac;
+  parts.push(`<line x1="${n(lx0)}" y1="${n(ly)}" x2="${n(px)}" y2="${n(ly)}" stroke="${ink}" stroke-opacity="0.55" stroke-width="${n(2 * u)}"/>`);
+  parts.push(`<line x1="${n(px)}" y1="${n(ly)}" x2="${n(lx1)}" y2="${n(ly)}" stroke="${ink}" stroke-opacity="0.35" stroke-width="${n(2 * u)}" stroke-dasharray="${n(3 * u)} ${n(5 * u)}"/>`);
+  parts.push(`<circle cx="${n(lx0)}" cy="${n(ly)}" r="${n(3.5 * u)}" fill="${ink}"/><circle cx="${n(lx1)}" cy="${n(ly)}" r="${n(3.5 * u)}" fill="none" stroke="${ink}" stroke-width="${n(1.6 * u)}"/>`);
+  parts.push(`<g transform="translate(${n(px)} ${n(ly)}) rotate(90) scale(${n(1.55 * u)})"><path d="${PLANE_ICON}" fill="${band}" stroke="${paper}" stroke-width="1.2"/></g>`);
+  if (from?.lat != null && to?.lat != null) {
+    const tot = Math.round(distKm(from.lat, from.lon, to.lat, to.lon));
+    parts.push(`<text x="${n((lx0 + lx1) / 2)}" y="${n(ly + 24 * u)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(11.5 * u)}" fill="${muted}">${nf.format(tot)} km</text>`);
+  }
+
+  // Foto (2:1, bijgesneden) met de cijfers ernaast
+  const py = ry + 98 * u, phW = Math.round(360 * u), phH = Math.round(phW / 2), phX = Math.round(L), phY = Math.round(py);
+  const ph = await photoFor(a.hex);
+  parts.push(`<rect x="${phX}" y="${phY}" width="${phW}" height="${phH}" rx="${n(6 * u)}" fill="${ink}" fill-opacity="0.05"/>`);
+  parts.push(bigImage(c, a, { x: phX + 14 * u, y: phY + 14 * u, w: phW - 28 * u, h: phH - 28 * u }));
+  if (ph && (ph.src || ph.small)) {
+    const src = ph.src || ph.small.src;
+    c.photos.push({ x: phX, y: phY, w: phW, h: phH, src, link: ph.link, cover: true });
+    parts.push(creditLine(c, a, ph, phX, phY + phH + 20 * u, phW, 11.5 * u));
+  }
+  const fx = phX + phW + 28 * u, fW = Rm - fx;
+  const [tk, tl] = motion(a);
+  const facts = [
+    ["Hoogte", a.onGround ? "aan de grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 25) * 25)} ft` : "onbekend", a.onGround ? ink : theme[tk], a.onGround || a.alt == null ? "" : `${nf.format(Math.round((a.alt * 0.3048) / 50) * 50)} m · ${tl}`],
+    ["Snelheid", a.gs != null ? `${nf.format(Math.round(a.gs * 1.852))} km/u` : "onbekend", ink, a.gs != null ? `${Math.round(a.gs)} knopen` : ""],
+    ["Spanwijdte × lengte", `${String(a.sp.span).replace(".", ",")} × ${String(a.sp.len).replace(".", ",")} m`, ink, ""],
+  ];
+  const fh = phH / facts.length;
+  facts.forEach(([k, v, col, sub], i) => {
+    const y = py + i * fh;
+    lab(k, fx, y + 10 * u);
+    val(v, fx, y + 34 * u, 21 * u, fW, "sans500", "start", col || ink);
+    if (sub) val(sub, fx + Math.min(fW * 0.62, textW(v, "sans500", 21 * u) + 12 * u), y + 34 * u, 12.5 * u, fW * 0.38, "sans400", "start", muted);
+  });
+  // Onderste strook met de vaste gegevens van het toestel, zoals de vakjes op een echte instapkaart
+  const by0 = Y + TH - 64 * u;
+  parts.push(`<line x1="${n(L)}" y1="${n(by0 - 14 * u)}" x2="${n(Rm)}" y2="${n(by0 - 14 * u)}" stroke="${line}" stroke-width="${n(1.4 * u)}"/>`);
+  const cells = [
+    ["Toestel", a.sp.model],
+    ["Registratie", a.reg || "—"],
+    ["Roepnaam", name],
+    [FIRST[a.type] ? "Eerste vlucht" : "Type", FIRST[a.type] ? String(FIRST[a.type]) : a.type || "—"],
+  ];
+  const cwid = [0.34, 0.22, 0.24, 0.2].map((f) => f * (Rm - L));
+  let cx0 = L;
+  cells.forEach(([k, v], i) => {
+    lab(k, cx0, by0 + 8 * u);
+    val(v, cx0, by0 + 32 * u, 17 * u, cwid[i] - 12 * u, i === 2 ? "mono500" : "sans500");
+    cx0 += cwid[i];
+  });
+
+  // Afscheurstrook: kaartje, kompas, streepjescode
+  const mapY = Y + BH + 18 * u, mapH = 200 * u;
+  parts.push(routeMap(c, a, { x: S, y: mapY, w: Sr - S, h: mapH }));
+  const cy0 = mapY + mapH + 20 * u;
+  lab("Kijk naar", S, cy0 + 10 * u);
+  const elev = a.alt != null && a.dist > 0 ? Math.round((Math.atan2(a.alt * 0.3048, a.dist * 1000) * 180) / Math.PI) : null;
+  const over = a.dist < 2.5, ap = approach(a), dc = over ? theme.descend : ap && ap.coming ? theme.climb : ink;
+  const Rr = 36 * u, rcx = S + Rr + 2 * u, rcy = cy0 + 26 * u + Rr;
+  parts.push(`<g transform="translate(${n(rcx)} ${n(rcy)})"><circle r="${n(Rr)}" fill="${ink}" fill-opacity="0.04" stroke="${ink}" stroke-opacity="0.3" stroke-width="${n(1.3 * u)}"/>`);
+  for (let d = 0; d < 360; d += 45) {
+    const Lk = d === 0 ? 0.24 : d % 90 === 0 ? 0.16 : 0.09, r0 = (d * Math.PI) / 180;
+    parts.push(`<line x1="${n(Math.sin(r0) * Rr)}" y1="${n(-Math.cos(r0) * Rr)}" x2="${n(Math.sin(r0) * Rr * (1 - Lk))}" y2="${n(-Math.cos(r0) * Rr * (1 - Lk))}" stroke="${ink}" stroke-opacity="${d === 0 ? 0.65 : 0.35}" stroke-width="${n(1.4 * u)}"/>`);
+  }
+  parts.push(`<text x="0" y="${n(-Rr - 4 * u)}" text-anchor="middle" ${fontAttrs("mono500")} font-size="${n(9.5 * u)}" fill="${muted}">N</text>`);
+  if (over) parts.push(`<circle r="${n(Rr * 0.22)}" fill="${dc}"/>`);
+  else parts.push(`<g transform="rotate(${Math.round(a.bearing)}) scale(${n((Rr * 0.95) / 12)})"><path d="M0 -8.6 4.6 5.2 0 2.8 -4.6 5.2Z" fill="${dc}"/></g>`);
+  parts.push(`</g>`);
+  const tx = rcx + Rr + 16 * u;
+  val(over ? "Recht boven je" : `${windName(a.bearing)}${elev != null ? `, ${elev}° hoog` : ""}`, tx, rcy - 4 * u, 17 * u, Sr - tx, "sans500", "start", dc);
+  val(`${km(a.dist)} km · ${tl}`, tx, rcy + 18 * u, 13 * u, Sr - tx, "sans400", "start", muted);
+  // Streepjescode (versiering, uit de roepnaam)
+  const bcY = Y + TH - 70 * u, bcH = 38 * u;
+  let bx = S, seed = 7;
+  for (const ch of name + a.hex) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  while (bx < Sr - 2 * u) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    const w = (1 + (seed >>> 28) % 3) * 1.4 * u, gap = (1 + (seed >>> 24) % 3) * 1.3 * u;
+    if (bx + w > Sr) break;
+    parts.push(`<rect x="${n(bx)}" y="${n(bcY)}" width="${n(w)}" height="${n(bcH)}" fill="${ink}" fill-opacity="0.85"/>`);
+    bx += w + gap;
+  }
+  parts.push(`<text x="${n((S + Sr) / 2)}" y="${n(bcY + bcH + 15 * u)}" text-anchor="middle" ${fontAttrs("mono400")} font-size="${n(10.5 * u)}" letter-spacing="${n(2.2 * u)}" fill="${muted}">${esc([name, a.reg, a.hex.toUpperCase()].filter(Boolean).join(" · "))}</text>`);
+
+  backHint(c, parts);
+  return { svg: closeSvg(c, parts), refresh: 15 };
+}
+
+/* ---------- Pagina: detail van één toestel (klassiek) ---------- */
 // Jaar van de eerste vlucht van het type (alleen gangbare types)
 const FIRST = {
   A318: 2002, A319: 1995, A320: 1987, A20N: 2014, A321: 1993, A21N: 2016, A332: 1997, A333: 1992, A339: 2017, A359: 2013, A35K: 2016, A388: 2005,
@@ -757,7 +908,7 @@ function routeMap(c, a, box) {
   return out.join("");
 }
 
-async function pageDetail(c, hex) {
+async function pageDetailClassic(c, hex) {
   const { W, H, u, pad, theme } = c;
   const a = c.list.find((x) => x.hex === hex);
   const parts = openSvg(c);
