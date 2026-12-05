@@ -184,16 +184,18 @@ function illustration(a, sp, kk) {
   return { w: Number(m[1]), h: Number(m[2]), viewBox: m[3], inner };
 }
 
+const PHOTO_ASPECT = 2; // breedte / hoogte van de foto's op het overzicht
 function measure(a, k, u, maxCap, theme, side = false) {
   const sp = a.sp;
   const minW = 46 * u;
   const imgW = Math.max(minW, sp.len * k);
   let img;
   if (a.photo) {
-    // Zoals op de website: het toestel vult ± 75% van de fotobreedte, foto 3:2 en bijgesneden tot het vak vol is.
+    // Zoals op de website: het toestel vult ± 75% van de fotobreedte, bijgesneden tot het vak vol is.
+    // Breder dan de foto zelf (2:1 in plaats van 3:2): toestellen zijn breed en laag, en zo passen twee rijen.
     // Nooit groter dan de grote foto van Planespotters (420 px): het scherm vergroot niet.
     const pw = Math.round(Math.min(a.photo.w || 420, Math.max(70 * u, imgW / 0.75)));
-    img = { kind: "photo", w: pw, h: Math.round(pw / 1.5) };
+    img = { kind: "photo", w: pw, h: Math.round(pw / PHOTO_ASPECT) };
   } else if (a.cut) img = { kind: "paint", w: imgW, h: (imgW * a.cut.h) / a.cut.w };
   else {
     const kk = Math.max(k, minW / sp.len);
@@ -233,7 +235,7 @@ function measure(a, k, u, maxCap, theme, side = false) {
     const lh0 = (l) => l.h + fs * 0.15;
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
     // Alles netjes binnen de randen van de foto: de foto is minstens zo breed als de gegevens eronder
-    if (img.w < capW0) { img.w = Math.ceil(capW0); img.h = Math.round(img.w / 1.5); }
+    if (img.w < capW0) { img.w = Math.ceil(capW0); img.h = Math.round(img.w / PHOTO_ASPECT); }
     return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 8 * u, card: true };
   } else {
     if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
@@ -375,14 +377,14 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
 }
 
 /* ---------- Opmaak: grootste schaal zoeken waarbij alles op het scherm past ---------- */
-function layout(list, k, area, u, theme, side = false) {
+function layout(list, k, area, u, theme, side = false, perRow = Infinity) {
   const items = list.map((a) => ({ a, ...measure(a, k, u, (side ? 150 : 120) * u, theme, side) }));
   const gx = (items.some((i) => i.img.kind === "photo") ? 14 : 22) * u, gy = 14 * u; // foto's: dichter bij elkaar
   const rows = [];
   let row = [], rw = 0;
   for (const it of items) {
     if (it.w > area.w) return null;
-    if (row.length && rw + gx + it.w > area.w) { rows.push(row); row = []; rw = 0; }
+    if (row.length && (rw + gx + it.w > area.w || row.length >= perRow)) { rows.push(row); row = []; rw = 0; }
     rw += (row.length ? gx : 0) + it.w; row.push(it);
   }
   if (row.length) rows.push(row);
@@ -515,17 +517,19 @@ async function pageOverview(c) {
   }
   let best = null;
   if (order.length && (c.view !== "foto" || scaled)) {
+    // Foto's: vanaf 4 toestellen over minstens twee rijen (evenwichtiger beeld, minder lege hemel)
+    const perRow = scaled && order.length >= 4 ? Math.ceil(order.length / 2) : Infinity;
     const search = (side) => {
       let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len, got = null;
       for (let i = 0; i < 14; i++) {
         const mid = (lo + hi) / 2;
-        const l = layout(order, mid, area, u, theme, side);
+        const l = layout(order, mid, area, u, theme, side, perRow);
         if (l) { got = l; got.k = mid; lo = mid; } else hi = mid;
       }
       return got;
     };
     best = search(false);
-    if (!best) best = layout(order, 0.2, area, u, theme);
+    if (!best) best = layout(order, 0.2, area, u, theme, false, perRow);
   }
 
   // Bijzonder toestel in beeld? Dan een gekleurde rand en een melding in de kop

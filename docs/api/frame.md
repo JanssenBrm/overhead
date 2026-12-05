@@ -71,7 +71,7 @@ no storing beyond display), show the photographer next to it and, on a device wi
 the photo page; non-browser clients send a descriptive User-Agent with a contact URL. Only `thumbnail_large`
 (280 px high) on the detail page and `thumbnail` (200 px wide) on the overview, both at native size.
 `weergave=foto` is the default view. Firmware ≥ 1.5.0 and browsers get the to-scale layout like the website (photo
-width = length × k / 0.75, 3:2, cropped to fill, max 420 px). Photo cards are aligned to the photo edges: the photo is at least as wide as the details beneath it (so small
+width = length × k / 0.75, 2:1 (`PHOTO_ASPECT`), cropped to fill, max 420 px; from 4 aircraft at least two rows). Photo cards are aligned to the photo edges: the photo is at least as wide as the details beneath it (so small
 aircraft lose some of their relative size), details and credit start at its left edge, the compass ends at its right edge. Details on the left: name (coloured
 star for special aircraft), model, route (airport codes when city names are long), altitude with
 climb/descend/cruise arrow; on the right edge of the card a large compass (arrow = where to look, green approaching,
