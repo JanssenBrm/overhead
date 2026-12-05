@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-05
+* **Fix**: Aircraft without a photo in the photo view get the same paper card, with the drawing in the photo box (`a.photo = { none: true }`).
 * **Update**: Radar list shows a small photo per aircraft (first 8 rows).
 * **Update**: Logbook shows photos of the first-sighted aircraft per type; book records store `hex`.
 * **Update**: Overview photo items as paper cards matching the boarding pass; route as airport codes with a plane icon.

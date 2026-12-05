@@ -238,8 +238,10 @@ function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
     const rh = right.reduce((t, r) => t + r.s * 1.32, 0);
     const lh = rose ? rose + dfs * 1.5 : 0, gap = leftW ? fs * 1.1 : 0;
     lines.push({ kind: "block", right, rw, leftW, gap, rose, dist, dfs, over, coming: !!(ap && ap.coming), bearing: a.bearing, b, h: Math.max(rh, lh), rh, w: rw + gap + leftW, fs });
-    const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
-    lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
+    if (!a.photo.none) {
+      const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
+      lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
+    }
     const lh0 = (l) => l.h + fs * 0.15;
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0), capW0 = Math.max(...lines.map((l) => l.w));
     // Alles netjes binnen de randen van de foto: de foto is minstens zo breed als de gegevens eronder
@@ -299,6 +301,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
   if (it.card) ix = x; // fotokaartje: foto, gegevens en fotograaf op één linkerrand
   it.ix = ix; it.iy = iy;
   if (it.img.kind === "photo") {
+    if (it.a.photo?.none) out.push(`<rect x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" rx="${n(4)}" fill="${theme.ink}" fill-opacity="0.05"/>`);
     out.push(bigImage(null, it.a, { x: ix + it.img.w * 0.06, y: iy + it.img.h * 0.1, w: it.img.w * 0.88, h: it.img.h * 0.8 }));
   } else if (it.img.kind === "paint") out.push(`<image x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" href="${it.uri}" filter="url(#sh)" preserveAspectRatio="xMidYMid meet"/>`);
   else out.push(`<g filter="url(#sh)"><svg x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" viewBox="${it.img.viewBox}" overflow="visible">${it.img.inner}</svg></g>`);
@@ -534,6 +537,7 @@ async function pageOverview(c) {
     some.forEach((a, i) => {
       const p = shots[i];
       if (p && (p.src || p.small)) a.photo = { ...(p.src ? p : p.small), small: p.small, link: p.link, by: p.by };
+      else a.photo = { none: true }; // geen foto: zelfde kaartje, met de tekening waar de foto zou staan
     });
   }
   let best = null;
@@ -618,6 +622,7 @@ async function pageOverview(c) {
         if (it.img.kind === "photo") {
           // Het scherm zet de foto erin: kleinste bron die groot genoeg is, bijgesneden tot het vak vol is
           const p = it.a.photo, ix = Math.round(it.ix), iy = Math.round(it.iy);
+          if (p.none) { x += it.w + best.gx + hgap; continue; }
           const src = p.small && p.small.w >= it.img.w && p.small.h >= it.img.h ? p.small.src : p.src;
           c.photos.push({ x: ix, y: iy, w: it.img.w, h: it.img.h, src, link: p.link, cover: true });
           const cb = it.creditBox;
