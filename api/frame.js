@@ -205,14 +205,19 @@ function measure(a, k, u, maxCap, theme) {
   const capMax = Math.max(img.w, maxCap);
   const lines = [];
   const b = badge(a, sp);
-  if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
   const name = a.callsign || a.reg || String(a.hex).toUpperCase();
-  lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
+  if (a.photo) {
+    // Compact (fotoweergave): het label van een bijzonder toestel wordt een gekleurd sterretje voor de naam
+    const nfs = fs * 1.08, star = b ? nfs * 1.05 : 0;
+    lines.push({ kind: "name", text: name, b, star, nfs, h: nfs * 1.3, w: star + textW(name, "mono500", nfs) + 0.06 * nfs * name.length });
+  } else {
+    if (b) lines.push({ kind: "badge", b, h: fs * 1.45, w: textW(b.label, "sans600", fs * 0.82) + fs * (b.star ? 1.9 : 1.1) });
+    lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
+  }
   lines.push({ kind: "text", text: sp.model, font: "sans500", size: fs, color: theme.ink });
   lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
   // Waar moet ik kijken
-  // Met foto's: zonder kijkrichting (staat op de detailkaart), zodat de foto's groter kunnen
-  if (a.bearing != null && a.dist != null && !a.photo) {
+  if (a.bearing != null && a.dist != null && !a.photo) { // fotoweergave: zie de regel met icoontjes hieronder
     const over = a.dist < 2.5, ap = approach(a);
     let st = "";
     if (over) st = "recht boven";
@@ -226,16 +231,32 @@ function measure(a, k, u, maxCap, theme) {
     const w = roseW + fs * 0.35 + textW(main, "mono400", fs * 0.9) + textW(stText, "sans400", fs * 0.88);
     lines.push({ kind: "dir", h: fs * 1.6, w, bearing: a.bearing, main, stText, near: !!(ap && ap.coming), over, roseW, fs });
   }
+  // Fotoweergave: richting, afstand, hoogte en stijgen/dalen op één regel met icoontjes.
+  // Het pijltje in het kompasje wijst waar je moet kijken; groen = komt dichterbij, oranje = recht boven.
+  if (a.photo) {
+    const [tk] = motion(a), ifs = fs * 0.84, roseW = fs * 1.25;
+    const ap = a.bearing != null && a.dist != null ? approach(a) : null;
+    const over = a.dist != null && a.dist < 2.5;
+    const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`;
+    const alt = a.onGround ? "grond" : a.alt == null ? "" : `${nf.format(Math.round(a.alt / 100) * 100)} ft`;
+    const hasRose = a.bearing != null && !over;
+    const w = (hasRose ? roseW + fs * 0.2 : 0) + textW(dist, "mono400", ifs) + fs * 0.5 + (TICON[tk] ? fs * 0.95 : 0) + textW(alt, "mono400", ifs);
+    lines.push({ kind: "info", h: fs * 1.5, w, fs, ifs, roseW, hasRose, bearing: a.bearing, coming: !!(ap && ap.coming), over, dist, alt, tk });
+    if (a.photo) {
+      const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
+      lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
+    }
+    const lh0 = (l) => (l.kind === "text" ? l.size * 1.3 : l.h + fs * 0.15);
+    const capH0 = lines.reduce((t, l) => t + lh0(l), 0);
+    const capW0 = Math.max(...lines.map((l) => (l.kind === "text" ? textW(l.text, l.font, l.size) + (l.letter || 0) * l.text.length : l.w)));
+    return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 5 * u };
+  }
   // Hoogte en stijgen/dalen/cruise
   const [tk, tl] = motion(a);
   const alt = a.onGround || a.alt == null ? "" : `${nf.format(Math.round(a.alt / 25) * 25)} ft`;
   const pillW = textW(tl, "sans500", fs * 0.88) + fs * 1.55;
   const altW = alt ? textW(alt, "mono400", fs * 0.92) + fs * 0.45 : 0;
   lines.push({ kind: "meta", h: fs * 1.45, w: altW + pillW, alt, altW, tk, tl, pillW, fs });
-  if (a.photo) {
-    const text = `foto ${a.photo.by || "planespotters.net"}`, cfs = fs * 0.8;
-    lines.push({ kind: "credit", h: fs * 1.45, w: cfs * 1.35 + textW(text, "sans400", cfs), text, cfs, fs });
-  }
   const lh = (l) => (l.kind === "text" ? l.size * 1.3 : l.h + fs * 0.15);
   const capH = lines.reduce((t, l) => t + lh(l), 0);
   const capW = Math.max(...lines.map((l) => (l.kind === "text" ? textW(l.text, l.font, l.size) + (l.letter || 0) * l.text.length : l.w)));
@@ -277,6 +298,25 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       let tx = x0 + l.roseW + fs * 0.35;
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
+    } else if (l.kind === "name") {
+      const x0 = cx - l.w / 2;
+      if (l.b) out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(x0)} ${n(y + l.nfs * 0.12)}) scale(${n((l.nfs * 0.95) / 12)})"/>`);
+      out.push(`<text x="${n(x0 + l.star)}" y="${n(y + l.nfs)}" ${fontAttrs("mono500")} font-size="${n(l.nfs)}" fill="${l.b ? l.b.color : theme.ink}" letter-spacing="${n(0.06 * l.nfs)}">${esc(l.text)}</text>`);
+    } else if (l.kind === "info") {
+      const fs = l.fs, mid = y + l.h / 2;
+      let tx = cx - l.w / 2;
+      const dc = l.over ? theme.descend : l.coming ? theme.climb : theme.ink;
+      if (l.hasRose) {
+        const R = l.roseW / 2;
+        out.push(`<g transform="translate(${n(tx + R)} ${n(mid)})"><circle r="${n(R * 0.86)}" fill="${theme.ink}" fill-opacity="0.05" stroke="${theme.ink}" stroke-opacity="0.22" stroke-width="${n(Math.max(0.8, fs * 0.07))}"/>` +
+          `<g transform="rotate(${Math.round(l.bearing)}) scale(${n(R / 12)})"><path d="M0 -7.6 4 4.6 0 2.4 -4 4.6Z" fill="${dc}"/></g></g>`);
+        tx += l.roseW + fs * 0.2;
+      }
+      if (l.dist) { out.push(`<text x="${n(tx)}" y="${n(mid + l.ifs * 0.35)}" ${fontAttrs("mono400")} font-size="${n(l.ifs)}" fill="${dc}">${esc(l.dist)}</text>`); tx += textW(l.dist, "mono400", l.ifs); }
+      tx += fs * 0.5;
+      const c = theme[l.tk];
+      if (TICON[l.tk]) { out.push(`<path d="${TICON[l.tk]}" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(mid - fs * 0.42)}) scale(${n((fs * 0.82) / 12)})"/>`); tx += fs * 0.95; }
+      if (l.alt) out.push(`<text x="${n(tx)}" y="${n(mid + l.ifs * 0.35)}" ${fontAttrs("mono400")} font-size="${n(l.ifs)}" fill="${c || theme.muted}">${esc(l.alt)}</text>`);
     } else if (l.kind === "credit") {
       const x0 = cx - l.w / 2, mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
       for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x0 + qx * q)}" y="${n(top + qy * q)}" width="${n(3 * q)}" height="${n(3 * q)}" fill="none" stroke="${theme.muted}" stroke-width="${n(q * 0.9)}"/>`);
@@ -300,7 +340,7 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
 /* ---------- Opmaak: grootste schaal zoeken waarbij alles op het scherm past ---------- */
 function layout(list, k, area, u, theme) {
   const items = list.map((a) => ({ a, ...measure(a, k, u, 120 * u, theme) }));
-  const gx = 22 * u, gy = 14 * u;
+  const gx = (items.some((i) => i.img.kind === "photo") ? 14 : 22) * u, gy = 14 * u; // foto's: dichter bij elkaar
   const rows = [];
   let row = [], rw = 0;
   for (const it of items) {
