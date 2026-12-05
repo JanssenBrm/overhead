@@ -219,13 +219,22 @@ function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
     const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`, dfs = fs * 0.78;
     const rose = a.bearing != null || over ? fs * 2.35 : 0;
     const leftW = rose ? Math.max(rose, textW(dist, "mono400", dfs)) : 0;
-    const right = [
-      { t: name, f: "mono500", s: nfs, star, color: b ? b.color : theme.ink, letter: 0.06 * nfs },
-      { t: sp.model, f: "sans500", s: fs, color: theme.ink },
-      { t: route, f: "sans400", s: fs * 0.92, color: theme.muted },
-      alt ? { t: alt, f: "mono400", s: afs, color: theme[tk] || theme.muted, icon: TICON[tk] ? tk : null } : null,
-    ].filter(Boolean);
-    const rw = Math.max(...right.map((r) => (r.star || 0) + (r.icon ? r.s * 1.1 : 0) + textW(r.t, r.f, r.s) + (r.letter || 0) * r.t.length));
+    // Zoals op de instapkaart: bekende route bovenaan als luchthavencodes met een vliegtuigje ertussen
+    const fromC = a.route?.from?.iata || a.route?.from?.icao, toC = a.route?.to?.iata || a.route?.to?.icao;
+    const rfs = nfs * 1.12;
+    const right = (fromC && toC
+      ? [
+          { route: [fromC, toC], t: `${fromC}  ${toC}`, f: "mono500", s: rfs, color: theme.ink, letter: 0.05 * rfs, extra: rfs * 1.1 },
+          { t: sp.model, f: "sans500", s: fs, color: theme.ink },
+          { t: name, f: "mono400", s: fs * 0.86, star: b ? fs * 0.9 : 0, color: b ? b.color : theme.muted, letter: 0.05 * fs },
+        ]
+      : [
+          { t: name, f: "mono500", s: nfs, star, color: b ? b.color : theme.ink, letter: 0.06 * nfs },
+          { t: sp.model, f: "sans500", s: fs, color: theme.ink },
+          { t: route, f: "sans400", s: fs * 0.92, color: theme.muted },
+        ]
+    ).concat(alt ? [{ t: alt, f: "mono400", s: afs, color: theme[tk] || theme.muted, icon: TICON[tk] ? tk : null }] : []);
+    const rw = Math.max(...right.map((r) => (r.star || 0) + (r.extra || 0) + (r.icon ? r.s * 1.1 : 0) + textW(r.t, r.f, r.s) + (r.letter || 0) * r.t.length));
     const rh = right.reduce((t, r) => t + r.s * 1.32, 0);
     const lh = rose ? rose + dfs * 1.5 : 0, gap = leftW ? fs * 1.1 : 0;
     lines.push({ kind: "block", right, rw, leftW, gap, rose, dist, dfs, over, coming: !!(ap && ap.coming), bearing: a.bearing, b, h: Math.max(rh, lh), rh, w: rw + gap + leftW, fs });
@@ -334,6 +343,16 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       for (const r of l.right) {
         let tx = rx;
         if (r.star) { out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(tx)} ${n(ry + r.s * 0.12)}) scale(${n((r.s * 0.95) / 12)})"/>`); tx += r.star; }
+        if (r.route) {
+          // VAN ✈ NAAR
+          const lw = (t) => textW(t, r.f, r.s) + r.letter * t.length;
+          out.push(`<text x="${n(tx)}" y="${n(ry + r.s)}" ${fontAttrs(r.f)} font-size="${n(r.s)}" fill="${r.color}" letter-spacing="${n(r.letter)}">${esc(r.route[0])}</text>`);
+          const ix = tx + lw(r.route[0]) + r.s * 0.55;
+          out.push(`<g transform="translate(${n(ix + r.s * 0.4)} ${n(ry + r.s * 0.6)}) rotate(90) scale(${n((r.s * 0.95) / 18)})"><path d="${PLANE_ICON}" fill="${theme.muted}"/></g>`);
+          out.push(`<text x="${n(ix + r.s * 1.35)}" y="${n(ry + r.s)}" ${fontAttrs(r.f)} font-size="${n(r.s)}" fill="${r.color}" letter-spacing="${n(r.letter)}">${esc(r.route[1])}</text>`);
+          ry += r.s * 1.32;
+          continue;
+        }
         if (r.icon) { out.push(`<path d="${TICON[r.icon]}" fill="none" stroke="${r.color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(ry + r.s * 0.22)}) scale(${n((r.s * 0.92) / 12)})"/>`); tx += r.s * 1.1; }
         out.push(`<text x="${n(tx)}" y="${n(ry + r.s)}" ${fontAttrs(r.f)} font-size="${n(r.s)}" fill="${r.color}"${r.letter ? ` letter-spacing="${n(r.letter)}"` : ""}>${esc(r.t)}</text>`);
         ry += r.s * 1.32;
@@ -380,7 +399,8 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
 /* ---------- Opmaak: grootste schaal zoeken waarbij alles op het scherm past ---------- */
 function layout(list, k, area, u, theme, side = false, perRow = Infinity, aspect = 1.5) {
   const items = list.map((a) => ({ a, ...measure(a, k, u, (side ? 150 : 120) * u, theme, side, aspect) }));
-  const gx = (items.some((i) => i.img.kind === "photo") ? 14 : 22) * u, gy = 14 * u; // foto's: dichter bij elkaar
+  const photos = items.some((i) => i.img.kind === "photo");
+  const gx = (photos ? 30 : 22) * u, gy = (photos ? 26 : 14) * u; // foto's: ruimte voor de papieren kaartjes
   const rows = [];
   let row = [], rw = 0;
   for (const it of items) {
@@ -505,7 +525,7 @@ async function pageOverview(c) {
 
   const headerH = 78 * u;
   const band = c.decor === "straat" ? bandHeight(u) : 0; // ruimte voor de straat onderaan
-  const area = { x: pad, y: pad + headerH, w: W - pad * 2, h: H - pad * 2 - headerH - Math.max(0, band - pad * 0.6) };
+  let area = { x: pad, y: pad + headerH, w: W - pad * 2, h: H - pad * 2 - headerH - Math.max(0, band - pad * 0.6) };
 
   // Foto's op schaal (zoals de website) kan vanaf firmware 1.5.0: die verkleint en snijdt bij. 1.4.x: het rooster.
   const scaled = c.view === "foto" && (!c.q._fw || vcmp(c.q._fw, "1.5.0") >= 0);
@@ -530,6 +550,7 @@ async function pageOverview(c) {
     if (scaled) {
       // Foto's: verschillende opmaken proberen (1 tot 4 rijen, foto's 3:2 tot 2:1) en de opmaak nemen
       // waarbij de foto's samen het meeste van het scherm bedekken (foto's 3:2 tot 2,3:1)
+      area = { x: area.x + 10 * u, y: area.y + 10 * u, w: area.w - 20 * u, h: area.h - 20 * u }; // kaartjes hebben een rand
       const area2 = (l) => l.rows.reduce((t, r) => t + r.reduce((q, i) => q + i.img.w * i.img.h, 0), 0);
       let bestScore = -1;
       for (let rows = 1; rows <= Math.min(5, order.length); rows++) {
@@ -586,6 +607,12 @@ async function pageOverview(c) {
       let x = area.x + (area.w - r.w - hgap * (r.length - 1)) / 2;
       for (const it of r) {
         if (it.img.kind === "paint") it.uri = it.a.uri;
+        if (it.img.kind === "photo") {
+          // Papieren kaartje (zoals de instapkaart) rond foto en gegevens
+          const P = 9 * u, hh = it.side ? Math.max(it.img.h, it.capH) : it.img.h + it.gap + it.capH;
+          const top = it.side ? y + (r.imgH - hh) / 2 : y + r.imgH - it.img.h;
+          parts.push(`<rect x="${n(x - P)}" y="${n(top - P)}" width="${n(it.w + 2 * P)}" height="${n(hh + 2 * P)}" rx="${n(10 * u)}" fill="${c.night ? "#1c2128" : "#f6f2ea"}" filter="url(#sh)"/>`);
+        }
         parts.push(drawItem(it, x, y, r.imgH, theme));
         c.hs.push({ id: it.a.hex, x, y, w: it.w, h: r.imgH + r.capH });
         if (it.img.kind === "photo") {

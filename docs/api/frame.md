@@ -77,7 +77,9 @@ evenly between cards (max 140 px) and rows (max 70 px).. Photo cards are aligned
 aircraft lose some of their relative size), details and credit start at its left edge, the compass ends at its right edge. Details on the left: name (coloured
 star for special aircraft), model, route (airport codes when city names are long), altitude with
 climb/descend/cruise arrow; on the right edge of the card a large compass (arrow = where to look, green approaching,
-orange overhead) with the distance small beneath; then the photographer credit. Items sit 14 px apart instead of 22.. Firmware 1.4.x
+orange overhead) with the distance small beneath; then the photographer credit. Each photo item sits on a paper card (same paper as the boarding pass, dark at night);
+with a known route the first line is FROM ✈ TO in airport codes, then model, then the callsign small. Items sit 30 px
+apart (rows 26 px) to leave room for the card edge.. Firmware 1.4.x
 gets a grid of up to 8 unscaled cards (4 × 2 on 1024 × 600), special
 aircraft first, then nearest; the rest is counted in a line below. Firmware < 1.4.0 gets `schilderij` instead.
 Bram chose not to show a QR code next to every photo: the credit line carries a small QR icon and a tap opens the

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-05
+* **Update**: Overview photo items as paper cards matching the boarding pass; route as airport codes with a plane icon.
 * **Update**: Detail page redesigned as a boarding pass (firmware ≥ 1.5.0, browser); old layout kept as `pageDetailClassic`.
 * **Update**: Photo view layout chosen dynamically (rows × ratio × caption position) to maximise photo area; fixed two-row rule removed.
 * **Update**: Photo view: from 4 aircraft at least two rows (Bram's choice, trial); photos cropped 2:1 so two rows fit.
