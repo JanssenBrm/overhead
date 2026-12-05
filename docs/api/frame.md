@@ -73,7 +73,8 @@ the photo page; non-browser clients send a descriptive User-Agent with a contact
 `weergave=foto` is the default view. Firmware ≥ 1.5.0 and browsers get the to-scale layout like the website (photo
 width = length × k / 0.75, 3:2, cropped to fill, max 420 px). Compact caption: name (special aircraft: coloured star instead of a badge line), model, route, one
 icon line (compass arrow = where to look, green when approaching; distance; climb/descend/cruise arrow; altitude),
-photographer credit. Items sit 14 px apart instead of 22.. Firmware 1.4.x
+photographer credit. Items sit 14 px apart instead of 22. The layout is searched twice, caption below and caption
+beside the photo (left-aligned, both vertically centred in the row); beside wins when it allows > 5 % larger photos.. Firmware 1.4.x
 gets a grid of up to 8 unscaled cards (4 × 2 on 1024 × 600), special
 aircraft first, then nearest; the rest is counted in a line below. Firmware < 1.4.0 gets `schilderij` instead.
 Bram chose not to show a QR code next to every photo: the credit line carries a small QR icon and a tap opens the

@@ -184,7 +184,7 @@ function illustration(a, sp, kk) {
   return { w: Number(m[1]), h: Number(m[2]), viewBox: m[3], inner };
 }
 
-function measure(a, k, u, maxCap, theme) {
+function measure(a, k, u, maxCap, theme, side = false) {
   const sp = a.sp;
   const minW = 46 * u;
   const imgW = Math.max(minW, sp.len * k);
@@ -249,6 +249,8 @@ function measure(a, k, u, maxCap, theme) {
     const lh0 = (l) => (l.kind === "text" ? l.size * 1.3 : l.h + fs * 0.15);
     const capH0 = lines.reduce((t, l) => t + lh0(l), 0);
     const capW0 = Math.max(...lines.map((l) => (l.kind === "text" ? textW(l.text, l.font, l.size) + (l.letter || 0) * l.text.length : l.w)));
+    // side: onderschrift naast de foto in plaats van eronder (het scherm is breed)
+    if (side) return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, side: true, sgap: 10 * u, w: img.w + 10 * u + capW0, gap: 0 };
     return { img, lines, lh: lh0, capH: capH0, capW: capW0, fs, w: Math.max(img.w, capW0), gap: 5 * u };
   }
   // Hoogte en stijgen/dalen/cruise
@@ -273,25 +275,30 @@ const STAR = "M6 .8 7.6 4l3.6.5-2.6 2.5.6 3.6L6 8.9 2.8 10.6l.6-3.6L.8 4.5 4.4 4
 
 function drawItem(it, x, imgTop, rowImgH, theme) {
   const out = [];
-  const cx = x + it.w / 2;
-  const iy = imgTop + rowImgH - it.img.h, ix = cx - it.img.w / 2;
+  let cx = x + it.w / 2;
+  let iy = imgTop + rowImgH - it.img.h, ix = cx - it.img.w / 2;
+  // Naast elkaar: foto links, onderschrift links uitgelijnd ernaast, allebei verticaal gecentreerd in de rij
+  const lx = it.side ? x + it.img.w + it.sgap : null;
+  const at = (w) => (it.side ? lx : cx - w / 2);
+  if (it.side) { ix = x; iy = imgTop + (rowImgH - it.img.h) / 2; }
+  it.ix = ix; it.iy = iy;
   if (it.img.kind === "photo") {
     out.push(bigImage(null, it.a, { x: ix + it.img.w * 0.06, y: iy + it.img.h * 0.1, w: it.img.w * 0.88, h: it.img.h * 0.8 }));
   } else if (it.img.kind === "paint") out.push(`<image x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" href="${it.uri}" filter="url(#sh)" preserveAspectRatio="xMidYMid meet"/>`);
   else out.push(`<g filter="url(#sh)"><svg x="${n(ix)}" y="${n(iy)}" width="${n(it.img.w)}" height="${n(it.img.h)}" viewBox="${it.img.viewBox}" overflow="visible">${it.img.inner}</svg></g>`);
-  let y = imgTop + rowImgH + it.gap;
+  let y = it.side ? imgTop + (rowImgH - it.capH) / 2 : imgTop + rowImgH + it.gap;
   for (const l of it.lines) {
     const h = it.lh(l);
     if (l.kind === "text") {
-      out.push(`<text x="${n(cx)}" y="${n(y + l.size)}" text-anchor="middle" ${fontAttrs(l.font)} font-size="${n(l.size)}" fill="${l.color}"${l.letter ? ` letter-spacing="${n(l.letter)}"` : ""}>${esc(l.text)}</text>`);
+      out.push(`<text x="${n(it.side ? lx : cx)}" y="${n(y + l.size)}" text-anchor="${it.side ? "start" : "middle"}" ${fontAttrs(l.font)} font-size="${n(l.size)}" fill="${l.color}"${l.letter ? ` letter-spacing="${n(l.letter)}"` : ""}>${esc(l.text)}</text>`);
     } else if (l.kind === "badge") {
-      const fs = it.fs, bx = cx - l.w / 2, by = y + fs * 0.05;
+      const fs = it.fs, bx = at(l.w), by = y + fs * 0.05;
       out.push(`<rect x="${n(bx)}" y="${n(by)}" width="${n(l.w)}" height="${n(l.h - fs * 0.1)}" rx="${n((l.h - fs * 0.1) / 2)}" fill="${l.b.color}"/>`);
       let tx = bx + fs * 0.55;
       if (l.b.star) { out.push(`<path d="${STAR}" fill="#fff" transform="translate(${n(tx)} ${n(by + fs * 0.27)}) scale(${n((fs * 0.82) / 12)})"/>`); tx += fs * 0.82 + fs * 0.25; }
       out.push(`<text x="${n(tx)}" y="${n(by + fs * 0.98)}" ${fontAttrs("sans600")} font-size="${n(fs * 0.82)}" fill="#fff">${esc(l.b.label)}</text>`);
     } else if (l.kind === "dir") {
-      const fs = l.fs, x0 = cx - l.w / 2, mid = y + l.h / 2, R = l.roseW / 2;
+      const fs = l.fs, x0 = at(l.w), mid = y + l.h / 2, R = l.roseW / 2;
       const color = l.over ? theme.descend : theme.ink;
       out.push(`<g transform="translate(${n(x0 + R)} ${n(mid)})"><circle r="${n(R * 0.86)}" fill="${theme.ink}" fill-opacity="0.05" stroke="${theme.ink}" stroke-opacity="0.22" stroke-width="${n(Math.max(0.8, fs * 0.07))}"/>` +
         `<g transform="rotate(${Math.round(l.bearing)}) scale(${n(R / 12)})"><path d="M0 -7.6 4 4.6 0 2.4 -4 4.6Z" fill="${color}"/></g></g>`);
@@ -299,12 +306,12 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (l.main) { out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.9)}" fill="${color}">${esc(l.main)}</text>`); tx += textW(l.main, "mono400", fs * 0.9); }
       if (l.stText) out.push(`<text x="${n(tx)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("sans400")} font-size="${n(fs * 0.88)}" fill="${l.near ? theme.climb : l.over ? theme.descend : theme.muted}">${esc(l.stText)}</text>`);
     } else if (l.kind === "name") {
-      const x0 = cx - l.w / 2;
+      const x0 = at(l.w);
       if (l.b) out.push(`<path d="${STAR}" fill="${l.b.color}" transform="translate(${n(x0)} ${n(y + l.nfs * 0.12)}) scale(${n((l.nfs * 0.95) / 12)})"/>`);
       out.push(`<text x="${n(x0 + l.star)}" y="${n(y + l.nfs)}" ${fontAttrs("mono500")} font-size="${n(l.nfs)}" fill="${l.b ? l.b.color : theme.ink}" letter-spacing="${n(0.06 * l.nfs)}">${esc(l.text)}</text>`);
     } else if (l.kind === "info") {
       const fs = l.fs, mid = y + l.h / 2;
-      let tx = cx - l.w / 2;
+      let tx = at(l.w);
       const dc = l.over ? theme.descend : l.coming ? theme.climb : theme.ink;
       if (l.hasRose) {
         const R = l.roseW / 2;
@@ -318,13 +325,13 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
       if (TICON[l.tk]) { out.push(`<path d="${TICON[l.tk]}" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(${n(tx)} ${n(mid - fs * 0.42)}) scale(${n((fs * 0.82) / 12)})"/>`); tx += fs * 0.95; }
       if (l.alt) out.push(`<text x="${n(tx)}" y="${n(mid + l.ifs * 0.35)}" ${fontAttrs("mono400")} font-size="${n(l.ifs)}" fill="${c || theme.muted}">${esc(l.alt)}</text>`);
     } else if (l.kind === "credit") {
-      const x0 = cx - l.w / 2, mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
+      const x0 = at(l.w), mid = y + l.h / 2, ic = l.cfs * 0.95, q = ic / 7, top = mid - ic / 2;
       for (const [qx, qy] of [[0, 0], [4, 0], [0, 4]]) out.push(`<rect x="${n(x0 + qx * q)}" y="${n(top + qy * q)}" width="${n(3 * q)}" height="${n(3 * q)}" fill="none" stroke="${theme.muted}" stroke-width="${n(q * 0.9)}"/>`);
       out.push(`<rect x="${n(x0 + 4.6 * q)}" y="${n(top + 4.6 * q)}" width="${n(1.8 * q)}" height="${n(1.8 * q)}" fill="${theme.muted}"/>`);
       out.push(`<text x="${n(x0 + l.cfs * 1.35)}" y="${n(mid + l.cfs * 0.34)}" ${fontAttrs("sans400")} font-size="${n(l.cfs)}" fill="${theme.muted}">${esc(l.text)}</text>`);
       it.creditBox = { x: x0, y, w: l.w, h: l.h };
     } else if (l.kind === "meta") {
-      const fs = l.fs, x0 = cx - l.w / 2, mid = y + l.h / 2;
+      const fs = l.fs, x0 = at(l.w), mid = y + l.h / 2;
       if (l.alt) out.push(`<text x="${n(x0)}" y="${n(mid + fs * 0.32)}" ${fontAttrs("mono400")} font-size="${n(fs * 0.92)}" fill="${theme.muted}">${esc(l.alt)}</text>`);
       const px = x0 + l.altW, ph = fs * 1.3, c = theme[l.tk];
       out.push(`<rect x="${n(px)}" y="${n(mid - ph / 2)}" width="${n(l.pillW)}" height="${n(ph)}" rx="${n(ph / 2)}" fill="${c}" fill-opacity="0.12"/>`);
@@ -338,8 +345,8 @@ function drawItem(it, x, imgTop, rowImgH, theme) {
 }
 
 /* ---------- Opmaak: grootste schaal zoeken waarbij alles op het scherm past ---------- */
-function layout(list, k, area, u, theme) {
-  const items = list.map((a) => ({ a, ...measure(a, k, u, 120 * u, theme) }));
+function layout(list, k, area, u, theme, side = false) {
+  const items = list.map((a) => ({ a, ...measure(a, k, u, (side ? 150 : 120) * u, theme, side) }));
   const gx = (items.some((i) => i.img.kind === "photo") ? 14 : 22) * u, gy = 14 * u; // foto's: dichter bij elkaar
   const rows = [];
   let row = [], rw = 0;
@@ -351,8 +358,8 @@ function layout(list, k, area, u, theme) {
   if (row.length) rows.push(row);
   let total = 0;
   for (const r of rows) {
-    r.imgH = Math.max(...r.map((i) => i.img.h));
-    r.capH = Math.max(...r.map((i) => i.capH + i.gap));
+    r.imgH = Math.max(...r.map((i) => (i.side ? Math.max(i.img.h, i.capH) : i.img.h)));
+    r.capH = Math.max(...r.map((i) => (i.side ? 0 : i.capH + i.gap)));
     r.w = r.reduce((t, i) => t + i.w, 0) + gx * (r.length - 1);
     total += r.imgH + r.capH;
   }
@@ -478,13 +485,22 @@ async function pageOverview(c) {
   }
   let best = null;
   if (order.length && (c.view !== "foto" || scaled)) {
-    let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len;
-    for (let i = 0; i < 14; i++) {
-      const mid = (lo + hi) / 2;
-      const l = layout(order, mid, area, u, theme);
-      if (l) { best = l; lo = mid; } else hi = mid;
+    const search = (side) => {
+      let lo = 0.2, hi = (area.w * 0.55) / list[0].sp.len, got = null;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        const l = layout(order, mid, area, u, theme, side);
+        if (l) { got = l; got.k = mid; lo = mid; } else hi = mid;
+      }
+      return got;
+    };
+    best = search(false);
+    // Met foto's ook proberen met het onderschrift ernaast: wat de grootste foto's geeft, wint
+    if (scaled && list.some((a) => a.photo)) {
+      const side = search(true);
+      if (side && (!best || side.k > best.k * 1.05)) best = side;
     }
-    if (!best) best = layout(order, lo, area, u, theme);
+    if (!best) best = layout(order, 0.2, area, u, theme);
   }
 
   // Bijzonder toestel in beeld? Dan een gekleurde rand en een melding in de kop
@@ -526,7 +542,7 @@ async function pageOverview(c) {
         c.hs.push({ id: it.a.hex, x, y, w: it.w, h: r.imgH + r.capH });
         if (it.img.kind === "photo") {
           // Het scherm zet de foto erin: kleinste bron die groot genoeg is, bijgesneden tot het vak vol is
-          const p = it.a.photo, ix = Math.round(x + it.w / 2 - it.img.w / 2), iy = Math.round(y + r.imgH - it.img.h);
+          const p = it.a.photo, ix = Math.round(it.ix), iy = Math.round(it.iy);
           const src = p.small && p.small.w >= it.img.w && p.small.h >= it.img.h ? p.small.src : p.src;
           c.photos.push({ x: ix, y: iy, w: it.img.w, h: it.img.h, src, link: p.link, cover: true });
           const cb = it.creditBox;
