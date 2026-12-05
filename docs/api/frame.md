@@ -102,3 +102,8 @@ extra Blob write per type). Firmware ≥ 1.5.0 and browsers show the Planespotte
 8 cards (the screen keeps 8 photos in memory), cropped to the card; the date line carries "foto <photographer>"
 (first name abbreviated when needed). Tapping a card with a photo opens its source page (`@b<hex>`). Cards are taller
 (118 px), so 2 rows (12 cards) fit instead of 3.
+
+# Radar list with photos
+Firmware ≥ 1.5.0 and browsers: each list row starts with a 68 × 34 photo (cropped) of that aircraft for the first 8
+rows (screen photo limit), a drawing otherwise; a coloured bar left of it shows climb/descend/cruise; the photographer
+follows the model. Rows are 44 px instead of 38.

@@ -1195,19 +1195,33 @@ async function pageRadar(c) {
   parts.push(`<text x="${n(lx)}" y="${n(pad + 14 * u)}" ${fontAttrs("mono400")} font-size="${n(13 * u)}" letter-spacing="${n(1.6 * u)}" fill="${theme.muted}">RADAR · ${radius} KM</text>`);
   parts.push(`<text x="${n(lx)}" y="${n(pad + 50 * u)}" ${fontAttrs("sans600")} font-size="${n(30 * u)}" fill="${theme.ink}">${list.length} in de lucht</text>`);
   let y = pad + 84 * u;
-  const rowH = 38 * u, maxRows = Math.floor((H - y - pad - 24 * u) / rowH);
-  for (const a of sorted.slice(0, maxRows)) {
+  // Met een kleine foto vooraan (vanaf firmware 1.5.0 en in de browser; het scherm houdt er 8 tegelijk bij)
+  const withPhotos = !c.q._fw || vcmp(c.q._fw, "1.5.0") >= 0;
+  const rowH = (withPhotos ? 44 : 38) * u, maxRows = Math.floor((H - y - pad - 24 * u) / rowH);
+  const rowsShown = sorted.slice(0, maxRows);
+  const shots = withPhotos ? await Promise.all(rowsShown.slice(0, 8).map((a) => photoFor(a.hex))) : [];
+  const tw = withPhotos ? Math.round(68 * u) : 0, th = Math.round(34 * u), tx0 = lx + (withPhotos ? tw + 12 * u : 18 * u);
+  rowsShown.forEach((a, i) => {
     const name = a.callsign || a.reg || a.hex.toUpperCase();
-    parts.push(`<circle cx="${n(lx + 5 * u)}" cy="${n(y + 12 * u)}" r="${n(4.5 * u)}" fill="${motionColor(c, a)}"/>`);
-    parts.push(`<text x="${n(lx + 18 * u)}" y="${n(y + 11 * u)}" ${fontAttrs("mono500")} font-size="${n(14 * u)}" fill="${theme.ink}">${esc(name)}</text>`);
+    if (withPhotos) {
+      const bx = Math.round(lx), by = Math.round(y - 4 * u);
+      parts.push(`<rect x="${bx}" y="${by}" width="${tw}" height="${th}" rx="${n(4 * u)}" fill="${theme.ink}" fill-opacity="0.06"/>`);
+      const sp = a.sp, k0 = 4, il0 = illustration(a, sp, k0), k = k0 * Math.min((tw - 10 * u) / il0.w, (th - 8 * u) / il0.h), il = illustration(a, sp, k);
+      parts.push(`<svg x="${n(bx + (tw - il.w) / 2)}" y="${n(by + (th - il.h) / 2)}" width="${n(il.w)}" height="${n(il.h)}" viewBox="${il.viewBox}" overflow="visible">${il.inner}</svg>`);
+      const ph = shots[i], src = ph ? (ph.small?.src || ph.src) : null;
+      if (src) { c.photos.push({ x: bx, y: by, w: tw, h: th, src, link: ph.link, cover: true }); a._by = ph.by || "planespotters.net"; }
+      // gekleurd streepje links: stijgt / daalt / cruise
+      parts.push(`<rect x="${bx - 6 * u}" y="${by}" width="${n(3 * u)}" height="${th}" rx="${n(1.5 * u)}" fill="${motionColor(c, a)}"/>`);
+    } else parts.push(`<circle cx="${n(lx + 5 * u)}" cy="${n(y + 12 * u)}" r="${n(4.5 * u)}" fill="${motionColor(c, a)}"/>`);
+    parts.push(`<text x="${n(tx0)}" y="${n(y + 11 * u)}" ${fontAttrs("mono500")} font-size="${n(14 * u)}" fill="${theme.ink}">${esc(name)}</text>`);
     parts.push(`<text x="${n(lr)}" y="${n(y + 11 * u)}" text-anchor="end" ${fontAttrs("mono400")} font-size="${n(13 * u)}" fill="${theme.ink}">${km(a.dist)} km ${windName(a.bearing)}</text>`);
-    let m = a.sp.model;
-    while (textW(m, "sans400", 12.5 * u) > lr - lx - 18 * u - 80 * u && m.length > 4) m = m.slice(0, -2) + "…";
-    parts.push(`<text x="${n(lx + 18 * u)}" y="${n(y + 28 * u)}" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(m)}</text>`);
+    let m = a.sp.model + (a._by ? ` · foto ${a._by}` : "");
+    while (textW(m, "sans400", 12.5 * u) > lr - tx0 - 80 * u && m.length > 4) m = m.slice(0, -2) + "…";
+    parts.push(`<text x="${n(tx0)}" y="${n(y + 28 * u)}" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(m)}</text>`);
     if (a.alt != null && !a.onGround) parts.push(`<text x="${n(lr)}" y="${n(y + 28 * u)}" text-anchor="end" ${fontAttrs("mono400")} font-size="${n(12 * u)}" fill="${theme.muted}">${nf.format(Math.round(a.alt / 100) * 100)} ft</text>`);
     c.hs.unshift({ id: a.hex, x: lx - 6 * u, y: y - 6 * u, w: lr - lx + 12 * u, h: rowH });
     y += rowH;
-  }
+  });
   if (sorted.length > maxRows) parts.push(`<text x="${n(lx)}" y="${n(y + 10 * u)}" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">en nog ${sorted.length - maxRows} verder</text>`);
   backHint(c, parts, "Tik op een toestel voor meer · elders om terug te gaan");
   return { svg: closeSvg(c, parts), refresh: 15 };
