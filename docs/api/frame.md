@@ -71,7 +71,7 @@ no storing beyond display), show the photographer next to it and, on a device wi
 the photo page; non-browser clients send a descriptive User-Agent with a contact URL. Only `thumbnail_large`
 (280 px high) on the detail page and `thumbnail` (200 px wide) on the overview, both at native size.
 `weergave=foto` is the default view. Firmware ≥ 1.5.0 and browsers get the to-scale layout like the website (photo
-width = length × k / 0.75, 3:2, cropped to fill, max 420 px, shorter caption without route/direction). Firmware 1.4.x
+width = length × k / 0.75, 3:2, cropped to fill, max 420 px, caption without the direction line; the route stays). Firmware 1.4.x
 gets a grid of up to 8 unscaled cards (4 × 2 on 1024 × 600), special
 aircraft first, then nearest; the rest is counted in a line below. Firmware < 1.4.0 gets `schilderij` instead.
 Bram chose not to show a QR code next to every photo: the credit line carries a small QR icon and a tap opens the

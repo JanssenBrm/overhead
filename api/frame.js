@@ -209,9 +209,9 @@ function measure(a, k, u, maxCap, theme) {
   const name = a.callsign || a.reg || String(a.hex).toUpperCase();
   lines.push({ kind: "text", text: name, font: "mono500", size: fs * 1.08, color: theme.ink, letter: 0.06 * fs * 1.08 });
   lines.push({ kind: "text", text: sp.model, font: "sans500", size: fs, color: theme.ink });
-  // Met foto's: kortere onderschrift (route en richting staan op de detailkaart), zodat de foto's groter kunnen
-  if (!a.photo) lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
+  lines.push({ kind: "text", text: routeText(a, capMax, fs), font: "sans400", size: fs, color: theme.muted });
   // Waar moet ik kijken
+  // Met foto's: zonder kijkrichting (staat op de detailkaart), zodat de foto's groter kunnen
   if (a.bearing != null && a.dist != null && !a.photo) {
     const over = a.dist < 2.5, ap = approach(a);
     let st = "";

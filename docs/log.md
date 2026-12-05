@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-05
+* **Update**: Photo view on the overview shows departure → destination again (only the direction line is left out).
+
 ## 2026-12-04
 * **Update**: Photos confirmed working on the screen with firmware 1.5.1.
 * **Update**: Firmware 1.5.1: Planespotters photos are progressive JPEGs, which the P4 hardware decoder rejects ("Only baseline-DCT is supported", seen on the screen); decoded in software with stb_image (public domain) instead. Grey placeholder boxes removed.
