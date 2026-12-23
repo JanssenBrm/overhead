@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-23
+* **Fix**: Firmware 1.5.2: setup portal lists found networks as radio buttons (a datalist showed nothing on Bram's phone), "Ander netwerk" field, /scan to search again, scan retried once at start and its result logged.
+
 ## 2026-12-05
 * **Fix**: Aircraft without a photo in the photo view get the same paper card, with the drawing in the photo box (`a.photo = { none: true }`).
 * **Update**: Radar list shows a small photo per aircraft (first 8 rows).

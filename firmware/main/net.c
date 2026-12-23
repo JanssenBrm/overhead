@@ -94,10 +94,15 @@ void net_start_ap(void)
 int net_scan(char names[][33], int max)
 {
     wifi_scan_config_t sc = { .show_hidden = false };
-    if (esp_wifi_scan_start(&sc, true) != ESP_OK) return 0;
+    esp_err_t err = esp_wifi_scan_start(&sc, true);
+    if (err != ESP_OK) { ESP_LOGW(TAG, "zoeken naar netwerken lukt niet: %s", esp_err_to_name(err)); return 0; }
+    uint16_t total = 0;
+    esp_wifi_scan_get_ap_num(&total);
+    static wifi_ap_record_t recs[24];
     uint16_t n = 24;
-    wifi_ap_record_t recs[24];
-    if (esp_wifi_scan_get_ap_records(&n, recs) != ESP_OK) return 0;
+    err = esp_wifi_scan_get_ap_records(&n, recs);
+    ESP_LOGI(TAG, "zoeken: %u netwerken gezien, %u opgehaald (%s)", total, n, esp_err_to_name(err));
+    if (err != ESP_OK) return 0;
     int k = 0;
     for (int i = 0; i < n && k < max; i++) {
         if (!recs[i].ssid[0]) continue;

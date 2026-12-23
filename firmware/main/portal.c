@@ -63,7 +63,10 @@ static const char *HEAD =
     "p{color:#6a717a;margin:0 0 18px;line-height:1.45}label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}"
     "input,select{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border:1px solid #d8d4cd;border-radius:10px;background:#fff}"
     "button{margin-top:22px;width:100%;font:600 16px system-ui;padding:14px;border:0;border-radius:10px;background:#111316;color:#fff}"
-    "details{margin-top:18px;color:#6a717a;font-size:14px}small{color:#6a717a}</style><main>";
+    "details{margin-top:18px;color:#6a717a;font-size:14px}small{color:#6a717a}a{color:#111316}"
+    ".nets{border:1px solid #d8d4cd;border-radius:10px;background:#fff;overflow:hidden}"
+    ".net{display:flex;align-items:center;gap:10px;margin:0;padding:12px;font-weight:500;border-bottom:1px solid #eee}"
+    ".net input{width:auto;margin:0}.nets>input{border:0;border-radius:0}</style><main>";
 
 static esp_err_t page(httpd_req_t *r)
 {
@@ -74,27 +77,27 @@ static esp_err_t page(httpd_req_t *r)
     httpd_resp_sendstr_chunk(r,
         "<h1>Overhead-scherm</h1><p>Kies het wifi-netwerk van het huis en vul het wachtwoord in. "
         "Het scherm herstart daarna en toont de vliegtuigen.</p><form method=post action=/save>"
-        "<label for=ssid>Wifi-netwerk</label><input id=ssid name=ssid list=nets autocomplete=off required value=\"");
+        "<label>Wifi-netwerk</label><div class=nets>");
     char e[300];
-    esc(e, sizeof(e), s.ssid);
-    httpd_resp_sendstr_chunk(r, e);
-    httpd_resp_sendstr_chunk(r, "\"><datalist id=nets>");
+    // Gevonden netwerken als keuzes (een datalist toont op veel gsm's niets)
+    bool picked = false;
     for (int i = 0; i < nnets; i++) {
         esc(e, sizeof(e), nets[i]);
-        httpd_resp_sendstr_chunk(r, "<option value=\"");
+        bool sel = !picked && s.ssid[0] && !strcmp(s.ssid, nets[i]);
+        picked |= sel;
+        httpd_resp_sendstr_chunk(r, sel ? "<label class=net><input type=radio name=ssid checked value=\"" : "<label class=net><input type=radio name=ssid value=\"");
         httpd_resp_sendstr_chunk(r, e);
-        httpd_resp_sendstr_chunk(r, "\">");
+        httpd_resp_sendstr_chunk(r, "\"><span>");
+        httpd_resp_sendstr_chunk(r, e);
+        httpd_resp_sendstr_chunk(r, "</span></label>");
     }
-    httpd_resp_sendstr_chunk(r, "</datalist>");
-    if (nnets) {
-        httpd_resp_sendstr_chunk(r, "<small>Gevonden: ");
-        for (int i = 0; i < nnets && i < 6; i++) {
-            esc(e, sizeof(e), nets[i]);
-            if (i) httpd_resp_sendstr_chunk(r, ", ");
-            httpd_resp_sendstr_chunk(r, e);
-        }
-        httpd_resp_sendstr_chunk(r, "</small>");
-    }
+    httpd_resp_sendstr_chunk(r, "<label class=net><input type=radio id=other name=ssid value=\"\"");
+    httpd_resp_sendstr_chunk(r, (!picked && (s.ssid[0] || !nnets)) ? " checked>" : ">");
+    httpd_resp_sendstr_chunk(r, "<span>Ander netwerk:</span></label><input name=ssid2 onfocus=\"other.checked=true\" placeholder=\"naam van het netwerk\" autocomplete=off autocapitalize=none value=\"");
+    if (!picked) { esc(e, sizeof(e), s.ssid); httpd_resp_sendstr_chunk(r, e); }
+    httpd_resp_sendstr_chunk(r, "\"></div>");
+    httpd_resp_sendstr_chunk(r, nnets ? "<small><a href=/scan>Opnieuw zoeken</a></small>"
+                                      : "<small>Geen netwerken gevonden. <a href=/scan>Opnieuw zoeken</a> of typ de naam hierboven.</small>");
     httpd_resp_sendstr_chunk(r,
         "<label for=pass>Wachtwoord</label><input id=pass name=pass type=password autocomplete=off>"
         "<details><summary>Adres van het beeld</summary><label for=url>Adres</label><input id=url name=url value=\"");
@@ -156,7 +159,10 @@ static esp_err_t save(httpd_req_t *r)
     }
     settings_t s;
     settings_load(&s);
-    field(body, "ssid", s.ssid, sizeof(s.ssid));
+    char ssid[33] = "", ssid2[33] = "";
+    field(body, "ssid", ssid, sizeof(ssid));
+    field(body, "ssid2", ssid2, sizeof(ssid2));
+    strlcpy(s.ssid, ssid[0] ? ssid : ssid2, sizeof(s.ssid)); // gekozen netwerk, anders de getypte naam
     field(body, "pass", s.pass, sizeof(s.pass));
     char url[256] = "";
     field(body, "url", url, sizeof(url));
@@ -172,6 +178,14 @@ static esp_err_t save(httpd_req_t *r)
     return ESP_OK;
 }
 
+static esp_err_t to_root(httpd_req_t *r, httpd_err_code_t e);
+static esp_err_t rescan(httpd_req_t *r)
+{
+    int n = net_scan(nets, 16);
+    if (n > 0 || !nnets) nnets = n; // niets gevonden: de vorige lijst houden
+    return to_root(r, HTTPD_404_NOT_FOUND);
+}
+
 static esp_err_t to_root(httpd_req_t *r, httpd_err_code_t e)
 {
     httpd_resp_set_status(r, "302 Found");
@@ -185,6 +199,7 @@ void portal_start(void)
     if (on) return;
     on = true;
     nnets = net_scan(nets, 16);
+    if (!nnets) { vTaskDelay(pdMS_TO_TICKS(1500)); nnets = net_scan(nets, 16); } // de wifi-chip is soms nog niet klaar
     net_start_ap();
     httpd_handle_t h;
     httpd_config_t c = HTTPD_DEFAULT_CONFIG();
@@ -198,6 +213,8 @@ void portal_start(void)
     const httpd_uri_t post = { .uri = "/save", .method = HTTP_POST, .handler = save };
     httpd_register_uri_handler(h, &get);
     httpd_register_uri_handler(h, &post);
+    const httpd_uri_t scan = { .uri = "/scan", .method = HTTP_GET, .handler = rescan };
+    httpd_register_uri_handler(h, &scan);
     httpd_register_err_handler(h, HTTPD_404_NOT_FOUND, to_root);
     xTaskCreate(dns_task, "dns", 3072, NULL, 4, NULL);
     ESP_LOGI(TAG, "portaal op http://192.168.4.1");
