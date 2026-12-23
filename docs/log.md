@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-23
+* **Fix**: Firmware 1.5.3: setup page stopped after "Ander netwerk" on Bram's iPhone (16 small chunks); now built in one buffer and sent at once with Content-Length, longer send timeout, send result logged.
 * **Fix**: Firmware 1.5.2: setup portal lists found networks as radio buttons (a datalist showed nothing on Bram's phone), "Ander netwerk" field, /scan to search again, scan retried once at start and its result logged.
 
 ## 2026-12-05

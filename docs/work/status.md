@@ -6,7 +6,7 @@ tags: [work, status]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
 ---
 # State (2026-12-04)
-- Website + API live on Vercel; firmware **1.5.2** published for rev1 and rev3 (photos on the overview and the detail page).
+- Website + API live on Vercel; firmware **1.5.3** published for rev1 and rev3 (photos on the overview and the detail page).
 - Docs bundle created (this directory).
 
 # Open issues

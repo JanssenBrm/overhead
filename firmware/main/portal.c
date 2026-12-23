@@ -68,13 +68,27 @@ static const char *HEAD =
     ".net{display:flex;align-items:center;gap:10px;margin:0;padding:12px;font-weight:500;border-bottom:1px solid #eee}"
     ".net input{width:auto;margin:0}.nets>input{border:0;border-radius:0}</style><main>";
 
+// De pagina wordt eerst helemaal opgebouwd en dan in één keer verstuurd: in kleine stukjes brak ze op een iPhone
+// halverwege af (na "Ander netwerk").
+typedef struct { char *b; size_t n, cap; } buf_t;
+static void put(buf_t *o, const char *t)
+{
+    size_t l = strlen(t);
+    if (o->n + l + 1 > o->cap) return;
+    memcpy(o->b + o->n, t, l + 1);
+    o->n += l;
+}
+
 static esp_err_t page(httpd_req_t *r)
 {
+    buf_t o = { .cap = 12 * 1024 };
+    o.b = malloc(o.cap);
+    if (!o.b) return httpd_resp_send_500(r);
+    o.b[0] = 0;
     settings_t s;
     settings_load(&s);
-    httpd_resp_set_type(r, "text/html; charset=utf-8");
-    httpd_resp_sendstr_chunk(r, HEAD);
-    httpd_resp_sendstr_chunk(r,
+    put(&o, HEAD);
+    put(&o,
         "<h1>Overhead-scherm</h1><p>Kies het wifi-netwerk van het huis en vul het wachtwoord in. "
         "Het scherm herstart daarna en toont de vliegtuigen.</p><form method=post action=/save>"
         "<label>Wifi-netwerk</label><div class=nets>");
@@ -85,28 +99,33 @@ static esp_err_t page(httpd_req_t *r)
         esc(e, sizeof(e), nets[i]);
         bool sel = !picked && s.ssid[0] && !strcmp(s.ssid, nets[i]);
         picked |= sel;
-        httpd_resp_sendstr_chunk(r, sel ? "<label class=net><input type=radio name=ssid checked value=\"" : "<label class=net><input type=radio name=ssid value=\"");
-        httpd_resp_sendstr_chunk(r, e);
-        httpd_resp_sendstr_chunk(r, "\"><span>");
-        httpd_resp_sendstr_chunk(r, e);
-        httpd_resp_sendstr_chunk(r, "</span></label>");
+        put(&o, sel ? "<label class=net><input type=radio name=ssid checked value=\"" : "<label class=net><input type=radio name=ssid value=\"");
+        put(&o, e);
+        put(&o, "\"><span>");
+        put(&o, e);
+        put(&o, "</span></label>");
     }
-    httpd_resp_sendstr_chunk(r, "<label class=net><input type=radio id=other name=ssid value=\"\"");
-    httpd_resp_sendstr_chunk(r, (!picked && (s.ssid[0] || !nnets)) ? " checked>" : ">");
-    httpd_resp_sendstr_chunk(r, "<span>Ander netwerk:</span></label><input name=ssid2 onfocus=\"other.checked=true\" placeholder=\"naam van het netwerk\" autocomplete=off autocapitalize=none value=\"");
-    if (!picked) { esc(e, sizeof(e), s.ssid); httpd_resp_sendstr_chunk(r, e); }
-    httpd_resp_sendstr_chunk(r, "\"></div>");
-    httpd_resp_sendstr_chunk(r, nnets ? "<small><a href=/scan>Opnieuw zoeken</a></small>"
+    put(&o, "<label class=net><input type=radio id=other name=ssid value=\"\"");
+    put(&o, (!picked && (s.ssid[0] || !nnets)) ? " checked>" : ">");
+    put(&o, "<span>Ander netwerk:</span></label><input name=ssid2 onfocus=\"other.checked=true\" placeholder=\"naam van het netwerk\" autocomplete=off autocapitalize=none value=\"");
+    if (!picked) { esc(e, sizeof(e), s.ssid); put(&o, e); }
+    put(&o, "\"></div>");
+    put(&o, nnets ? "<small><a href=/scan>Opnieuw zoeken</a></small>"
                                       : "<small>Geen netwerken gevonden. <a href=/scan>Opnieuw zoeken</a> of typ de naam hierboven.</small>");
-    httpd_resp_sendstr_chunk(r,
+    put(&o,
         "<label for=pass>Wachtwoord</label><input id=pass name=pass type=password autocomplete=off>"
         "<details><summary>Adres van het beeld</summary><label for=url>Adres</label><input id=url name=url value=\"");
     esc(e, sizeof(e), s.url);
-    httpd_resp_sendstr_chunk(r, e);
-    httpd_resp_sendstr_chunk(r,
+    put(&o, e);
+    put(&o,
         "\"><small>Komt van de pagina /frame op de site (plaats, straal en titel zitten erin).</small></details>"
         "<button type=submit>Bewaren en herstarten</button></form></main>");
-    return httpd_resp_sendstr_chunk(r, NULL);
+    httpd_resp_set_type(r, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    esp_err_t err = httpd_resp_send(r, o.b, o.n);
+    ESP_LOGI(TAG, "pagina %s verstuurd (%u bytes): %s", r->uri, (unsigned)o.n, esp_err_to_name(err));
+    free(o.b);
+    return err;
 }
 
 static void urldecode(char *s)
@@ -205,6 +224,9 @@ void portal_start(void)
     httpd_config_t c = HTTPD_DEFAULT_CONFIG();
     c.lru_purge_enable = true;
     c.stack_size = 8192;
+    c.send_wait_timeout = 20; // trage wifi-verbinding via het toegangspunt
+    c.recv_wait_timeout = 20;
+    c.max_open_sockets = 7;
     if (httpd_start(&h, &c) != ESP_OK) {
         ESP_LOGE(TAG, "webserver start niet");
         return;
