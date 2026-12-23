@@ -107,3 +107,10 @@ extra Blob write per type). Firmware ≥ 1.5.0 and browsers show the Planespotte
 Firmware ≥ 1.5.0 and browsers: each list row starts with a 68 × 34 photo (cropped) of that aircraft for the first 8
 rows (screen photo limit), a drawing otherwise; a coloured bar left of it shows climb/descend/cruise; the photographer
 follows the model. Rows are 44 px instead of 38.
+
+# Place or address (lib/geo.js)
+Without lat/lon, `plaats` may be a town ("Mol"), town + country ("Mol, Nederland") or an address ("Kerkstraat 12, Mol").
+Towns: Open-Meteo. Addresses: Nominatim (max 1 request/s, own User-Agent, no autocomplete, attribution on the website).
+Each answer is stored in Blob as `geo/v1/<sha256 of the text>.json` (coordinates and town only), because the screen asks
+every minute; not found is retried after 7 days, an outage after 10 minutes. The screen only ever shows the town.
+Unknown street: the town is used and the header says ADRES NIET GEVONDEN.

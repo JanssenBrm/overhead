@@ -47,7 +47,7 @@ int touch_read(int *x, int *y);
 typedef struct {
     char ssid[33];
     char pass[65];
-    char url[256];
+    char url[384];
 } settings_t;
 void settings_load(settings_t *s);
 esp_err_t settings_save(const settings_t *s);

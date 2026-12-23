@@ -214,7 +214,7 @@ body.night .btn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
       <button class="btn ghost" value="cancel" type="submit">Annuleer</button>
       <button class="btn" id="f-save" type="button">Opslaan</button>
     </div>
-    <p class="hint credits">Posities: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) en <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> en <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> · routes: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> en <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> · foto's: <a href="https://www.planespotters.net" target="_blank" rel="noopener">planespotters.net</a></p>
+    <p class="hint credits">Posities: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) en <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> en <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> · routes: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> en <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> · foto's: <a href="https://www.planespotters.net" target="_blank" rel="noopener">planespotters.net</a> · adressen: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
   </form>
 </dialog>
 
@@ -1252,19 +1252,24 @@ $("f-search").addEventListener("input", (e) => {
   clearTimeout(searchT);
   const q = e.target.value.trim();
   if (q.length < 2) { $("results").innerHTML = ""; return; }
-  searchT = setTimeout(async () => {
-    try {
-      const r = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
-      const j = await r.json();
-      $("results").innerHTML = (j.results || []).map((p, i) => `<button type="button" data-i="${i}">${esc(p.name)}<small>${esc(p.region)}</small></button>`).join("") || `<p class="hint">Niets gevonden.</p>`;
-      $("results").querySelectorAll("button").forEach((b) => b.onclick = () => {
-        const p = j.results[+b.dataset.i];
-        $("f-lat").value = p.lat.toFixed(4); $("f-lon").value = p.lon.toFixed(4);
-        pendingPlace = p.name; $("f-search").value = p.name; $("results").innerHTML = ""; frameUrl();
-      });
-    } catch (err) { $("results").innerHTML = `<p class="hint">Zoeken lukt nu niet.</p>`; }
-  }, 300);
+  searchT = setTimeout(() => searchPlace(q, false), 300);
 });
+// Plaatsen tijdens het typen; een adres alleen na een klik op de knop (regels van OpenStreetMap)
+async function searchPlace(q, adres) {
+  try {
+    const j = await (await fetch(`/api/geocode?q=${encodeURIComponent(q)}${adres ? "&adres=1" : ""}`)).json();
+    if ($("f-search").value.trim() !== q) return;
+    const list = j.results || [];
+    $("results").innerHTML = (list.map((p, i) => `<button type="button" data-i="${i}">${esc(p.name)}<small>${esc(p.region)}</small></button>`).join("") || (adres || q.length < 5 ? `<p class="hint">Niets gevonden.</p>` : "")) +
+      (!adres && q.length >= 5 ? `<button type="button" data-adres>Zoek “${esc(q)}” als adres<small>straat, gemeente · © OpenStreetMap</small></button>` : "");
+    $("results").querySelectorAll("button").forEach((b) => b.onclick = () => {
+      if ("adres" in b.dataset) { b.disabled = true; searchPlace(q, true); return; }
+      const p = list[+b.dataset.i];
+      $("f-lat").value = p.lat.toFixed(4); $("f-lon").value = p.lon.toFixed(4);
+      pendingPlace = p.name; $("f-search").value = p.name; $("results").innerHTML = ""; frameUrl();
+    });
+  } catch (err) { $("results").innerHTML = `<p class="hint">Zoeken lukt nu niet.</p>`; }
+}
 $("f-geo").addEventListener("click", () => {
   if (!navigator.geolocation) { $("f-msg").textContent = "Dit toestel kan zijn locatie niet doorgeven."; return; }
   $("f-msg").textContent = "Locatie opvragen…";

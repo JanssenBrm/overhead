@@ -131,7 +131,7 @@ static esp_err_t page(httpd_req_t *r)
         "<h1>Overhead-scherm</h1><p>Kies het wifi-netwerk van het huis en vul het wachtwoord in. "
         "Het scherm herstart daarna en toont de vliegtuigen.</p><form method=post action=/save>"
         "<label>Wifi-netwerk</label><div class=nets>");
-    char e[300];
+    char e[600];
     // Gevonden netwerken als keuzes (een datalist toont op veel gsm's niets)
     bool picked = false;
     for (int i = 0; i < nnets; i++) {
@@ -156,9 +156,9 @@ static esp_err_t page(httpd_req_t *r)
     // Weergave: uit het huidige adres, zodat je alleen aanpast wat je wilt
     char v[96], straal[8], weer[16], decor[12], nacht[8];
     qget(s.url, "plaats", v, sizeof(v));
-    put(&o, "<h2>Weergave</h2><label for=plaats>Plaats</label><input id=plaats name=plaats autocomplete=off value=\"");
+    put(&o, "<h2>Weergave</h2><label for=plaats>Plaats of adres</label><input id=plaats name=plaats maxlength=90 placeholder=\"Kerkstraat 12, Mol\" autocomplete=off value=\"");
     esc(e, sizeof(e), v); put(&o, e);
-    put(&o, "\"><small>Bijvoorbeeld \"Dessel\" of \"Mol, Nederland\". Het scherm zoekt de plek zelf op.</small>");
+    put(&o, "\"><small>Alleen de gemeente (\"Mol\"), of met de straat ervoor (\"Kerkstraat 12, Mol\"). Op het scherm komt enkel de gemeente.</small>");
     qget(s.url, "straal", straal, sizeof(straal));
     if (!straal[0]) strcpy(straal, "40");
     put(&o, "<label for=straal>Hoe ver rondom (km)</label><select id=straal name=straal>");
@@ -220,7 +220,7 @@ static void field(char *body, const char *key, char *out, size_t cap)
         char *amp = strchr(p, '&');
         if (!strncmp(p, key, kl) && p[kl] == '=') {
             size_t n = amp ? (size_t)(amp - p - kl - 1) : strlen(p + kl + 1);
-            char tmp[400];
+            static char tmp[1200]; // gecodeerd is een adres tot drie keer zo lang
             if (n >= sizeof(tmp)) n = sizeof(tmp) - 1;
             memcpy(tmp, p + kl + 1, n);
             tmp[n] = 0;
@@ -240,7 +240,8 @@ static void restart_later(void *arg)
 
 static esp_err_t save(httpd_req_t *r)
 {
-    char body[2048] = { 0 }; // twee adressen (url en url0) plus de keuzes
+    static char body[4096]; // twee adressen (url en url0) plus de keuzes; static: te groot voor de stack
+    memset(body, 0, sizeof(body));
     int got = 0;
     while (got < r->content_len && got < (int)sizeof(body) - 1) {
         int n = httpd_req_recv(r, body + got, sizeof(body) - 1 - got);
@@ -254,7 +255,7 @@ static esp_err_t save(httpd_req_t *r)
     field(body, "ssid2", ssid2, sizeof(ssid2));
     strlcpy(s.ssid, ssid[0] ? ssid : ssid2, sizeof(s.ssid)); // gekozen netwerk, anders de getypte naam
     field(body, "pass", s.pass, sizeof(s.pass));
-    char url[256] = "", url0[256] = "";
+    char url[384] = "", url0[384] = "";
     field(body, "url", url, sizeof(url));
     field(body, "url0", url0, sizeof(url0));
     bool okurl = !strncmp(url, "https://", 8) || !strncmp(url, "http://", 7);
@@ -262,7 +263,7 @@ static esp_err_t save(httpd_req_t *r)
         strlcpy(s.url, url, sizeof(s.url)); // adres zelf aangepast
     } else {
         // Adres opbouwen uit de keuzes; zelfde server en pad als nu
-        char base[256], plaats[96], oldp[96], straal[8], weer[16], titel[96], decor[12], nacht[8], lat[16], lon[16];
+        char base[384], plaats[96] = "", oldp[96], straal[8] = "", weer[16] = "foto", titel[96] = "", decor[12] = "", nacht[8] = "auto", lat[16], lon[16];
         strlcpy(base, s.url[0] ? s.url : DEFAULT_URL, sizeof(base));
         char *qm = strchr(base, '?');
         if (qm) *qm = 0;
@@ -275,7 +276,7 @@ static esp_err_t save(httpd_req_t *r)
         qget(s.url, "plaats", oldp, sizeof(oldp));
         qget(s.url, "lat", lat, sizeof(lat));
         qget(s.url, "lon", lon, sizeof(lon));
-        char nu[256];
+        char nu[384];
         strlcpy(nu, base, sizeof(nu));
         // Zelfde plaats als voorheen: de exacte coördinaten houden; anders zoekt de server de plaats op
         if (!strcasecmp(plaats, oldp) && lat[0] && lon[0]) { qput(nu, sizeof(nu), "lat", lat); qput(nu, sizeof(nu), "lon", lon); }

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-23
+* **Update**: One field for place or address (`plaats=Kerkstraat 12, Mol`): `lib/geo.js`, firmware 1.5.5, "Zoek als adres" button on the website and /installeer. Fixed uninitialised form fields and a too small decode buffer in the setup portal; URL limit 256 -> 384.
 * **Fix**: Firmware 1.5.4: no more flicker each minute: frame decoded into memory, photos blitted there, then shown once (`display_decode_frame` / `display_present`); photo download timeout 5 s.
 * **Update**: Setup portal also sets place, radius, view, title, decor and night mode; it builds the frame URL (`plaats` without lat/lon when the place changed). `/api/frame` geocodes `plaats` when lat/lon are missing (Open-Meteo, BE then NL first, "Mol, Nederland" picks the country; cached a day).
 * **Fix**: Firmware 1.5.3: setup page stopped after "Ander netwerk" on Bram's iPhone (16 small chunks); now built in one buffer and sent at once with Content-Length, longer send timeout, send result logged.

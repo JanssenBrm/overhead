@@ -3,14 +3,15 @@ type: Work Status
 title: Current state and open work
 description: Running record of what is in progress, known issues and follow-ups, kept up to date by the agent.
 tags: [work, status]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-04T12:40:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-23T10:00:00Z }
 ---
-# State (2026-12-04)
-- Website + API live on Vercel; firmware **1.5.4** published for rev1 and rev3 (photos on the overview and the detail page).
+# State (2026-12-23)
+- Website + API live on Vercel; firmware **1.5.5** published for rev1 and rev3 (photos on the overview and the detail page).
 - Docs bundle created (this directory).
 
 # Open issues
-- None known.
+- Firmware 1.5.4 (single-pass display against flicker, view settings in the portal) and 1.5.5 (address field) are not yet
+  confirmed on the screen.
 
 # Resolved
 - **Photos on the screen** (2026-12-04): Planespotters thumbnails are progressive JPEGs; firmware 1.5.1 decodes them

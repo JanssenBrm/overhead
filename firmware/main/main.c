@@ -140,7 +140,7 @@ static esp_err_t on_http(esp_http_client_event_t *e)
 // Haalt het beeld op in de invoerbuffer van de decoder. Geeft de lengte terug (0 bij een fout).
 static size_t fetch(int *refresh, bool *night, int *bright)
 {
-    char url[360];
+    char url[560];
     strlcpy(url, cfg.url, sizeof(url));
     if (!strstr(url, "format=")) strlcat(url, strchr(url, '?') ? "&format=jpg" : "?format=jpg", sizeof(url));
     xSemaphoreTake(page_lock, portMAX_DELAY);

@@ -233,19 +233,24 @@ $("q-place").addEventListener("input", (e) => {
   clearTimeout(searchT);
   const q = e.target.value.trim();
   if (q.length < 2) { $("q-results").innerHTML = ""; return; }
-  searchT = setTimeout(async () => {
-    try {
-      const j = await (await fetch(`/api/geocode?q=${encodeURIComponent(q)}`)).json();
-      const list = j.results || [];
-      $("q-results").innerHTML = list.map((r, i) => `<button type="button" data-i="${i}">${escH(r.name)}<small>${escH(r.region || "")}</small></button>`).join("");
-      $("q-results").querySelectorAll("button").forEach((b) => b.onclick = () => {
-        const r = list[+b.dataset.i];
-        Object.assign(st, { lat: r.lat, lon: r.lon, place: r.name });
-        $("q-place").value = r.name; $("q-results").innerHTML = ""; build();
-      });
-    } catch (err) { $("q-results").innerHTML = ""; }
-  }, 300);
+  searchT = setTimeout(() => searchPlace(q, false), 300);
 });
+// Plaatsen tijdens het typen; een adres alleen na een klik op de knop (regels van OpenStreetMap)
+async function searchPlace(q, adres) {
+  try {
+    const list = (await (await fetch(`/api/geocode?q=${encodeURIComponent(q)}${adres ? "&adres=1" : ""}`)).json()).results || [];
+    if ($("q-place").value.trim() !== q) return;
+    $("q-results").innerHTML = list.map((r, i) => `<button type="button" data-i="${i}">${escH(r.name)}<small>${escH(r.region || "")}</small></button>`).join("") +
+      (!adres && q.length >= 5 ? `<button type="button" data-adres>Zoek “${escH(q)}” als adres<small>straat, gemeente · © OpenStreetMap</small></button>` : adres && !list.length ? `<button type="button" disabled>Adres niet gevonden</button>` : "");
+    $("q-results").querySelectorAll("button").forEach((b) => b.onclick = (e) => {
+      e.stopPropagation(); // anders sluit de lijst terwijl we nog zoeken
+      if ("adres" in b.dataset) { b.disabled = true; searchPlace(q, true); return; }
+      const r = list[+b.dataset.i];
+      Object.assign(st, { lat: r.lat, lon: r.lon, place: r.name });
+      $("q-place").value = r.name; $("q-results").innerHTML = ""; build();
+    });
+  } catch (err) { $("q-results").innerHTML = ""; }
+}
 document.addEventListener("click", (e) => { if (!e.target.closest(".f.wide")) $("q-results").innerHTML = ""; });
 
 $("sendurl").addEventListener("click", async () => {
