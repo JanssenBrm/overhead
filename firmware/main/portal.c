@@ -3,6 +3,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <stdio.h>
+#include <strings.h>
 #include "app.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -37,6 +39,43 @@ static void dns_task(void *arg)
     }
 }
 
+/* ---------- Het adres van het beeld: parameters lezen en schrijven ---------- */
+static void urldecode(char *s);
+// Waarde van ?key=... uit een adres (gedecodeerd), "" als hij er niet is
+static void qget(const char *url, const char *key, char *out, size_t cap)
+{
+    out[0] = 0;
+    const char *q = strchr(url, '?');
+    size_t kl = strlen(key);
+    for (const char *p = q ? q + 1 : NULL; p && *p;) {
+        const char *amp = strchr(p, '&');
+        if (!strncmp(p, key, kl) && p[kl] == '=') {
+            size_t n = amp ? (size_t)(amp - p - kl - 1) : strlen(p + kl + 1);
+            if (n >= cap) n = cap - 1;
+            memcpy(out, p + kl + 1, n);
+            out[n] = 0;
+            urldecode(out);
+            return;
+        }
+        p = amp ? amp + 1 : NULL;
+    }
+}
+
+static void qput(char *url, size_t cap, const char *key, const char *val)
+{
+    if (!val || !val[0]) return;
+    size_t k = strlen(url);
+    k += snprintf(url + k, cap > k ? cap - k : 0, "%s%s=", strchr(url, '?') ? "&" : "?", key);
+    for (const unsigned char *v = (const unsigned char *)val; *v && k + 4 < cap; v++) {
+        if (isalnum(*v) || strchr("-_.~", *v)) url[k++] = *v;
+        else if (*v == ' ') url[k++] = '+';
+        else k += snprintf(url + k, cap - k, "%%%02X", *v);
+    }
+    url[k < cap ? k : cap - 1] = 0;
+}
+
+static const char *sel(const char *a, const char *b) { return strcmp(a, b) ? "" : " selected"; }
+
 /* ---------- HTML ---------- */
 static void esc(char *out, size_t cap, const char *in)
 {
@@ -63,7 +102,7 @@ static const char *HEAD =
     "p{color:#6a717a;margin:0 0 18px;line-height:1.45}label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}"
     "input,select{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border:1px solid #d8d4cd;border-radius:10px;background:#fff}"
     "button{margin-top:22px;width:100%;font:600 16px system-ui;padding:14px;border:0;border-radius:10px;background:#111316;color:#fff}"
-    "details{margin-top:18px;color:#6a717a;font-size:14px}small{color:#6a717a}a{color:#111316}"
+    "h2{font-size:18px;margin:28px 0 0}details{margin-top:18px;color:#6a717a;font-size:14px}small{color:#6a717a}a{color:#111316}"
     ".nets{border:1px solid #d8d4cd;border-radius:10px;background:#fff;overflow:hidden}"
     ".net{display:flex;align-items:center;gap:10px;margin:0;padding:12px;font-weight:500;border-bottom:1px solid #eee}"
     ".net input{width:auto;margin:0}.nets>input{border:0;border-radius:0}</style><main>";
@@ -112,13 +151,45 @@ static esp_err_t page(httpd_req_t *r)
     put(&o, "\"></div>");
     put(&o, nnets ? "<small><a href=/scan>Opnieuw zoeken</a></small>"
                                       : "<small>Geen netwerken gevonden. <a href=/scan>Opnieuw zoeken</a> of typ de naam hierboven.</small>");
-    put(&o,
-        "<label for=pass>Wachtwoord</label><input id=pass name=pass type=password autocomplete=off>"
-        "<details><summary>Adres van het beeld</summary><label for=url>Adres</label><input id=url name=url value=\"");
+    put(&o, "<label for=pass>Wachtwoord</label><input id=pass name=pass type=password autocomplete=off>");
+
+    // Weergave: uit het huidige adres, zodat je alleen aanpast wat je wilt
+    char v[96], straal[8], weer[16], decor[12], nacht[8];
+    qget(s.url, "plaats", v, sizeof(v));
+    put(&o, "<h2>Weergave</h2><label for=plaats>Plaats</label><input id=plaats name=plaats autocomplete=off value=\"");
+    esc(e, sizeof(e), v); put(&o, e);
+    put(&o, "\"><small>Bijvoorbeeld \"Dessel\" of \"Mol, Nederland\". Het scherm zoekt de plek zelf op.</small>");
+    qget(s.url, "straal", straal, sizeof(straal));
+    if (!straal[0]) strcpy(straal, "40");
+    put(&o, "<label for=straal>Hoe ver rondom (km)</label><select id=straal name=straal>");
+    static const char *R[] = { "10", "20", "30", "40", "60", "80", "120" };
+    for (int i = 0; i < 7; i++) {
+        put(&o, "<option"); put(&o, sel(straal, R[i])); put(&o, ">"); put(&o, R[i]); put(&o, "</option>");
+    }
+    put(&o, "</select>");
+    qget(s.url, "weergave", weer, sizeof(weer));
+    put(&o, "<label for=weergave>Toestellen tonen als</label><select id=weergave name=weergave>");
+    put(&o, "<option value=foto"); put(&o, weer[0] && strcmp(weer, "foto") ? "" : " selected"); put(&o, ">Foto's</option>");
+    put(&o, "<option value=schilderij"); put(&o, sel(weer, "schilderij")); put(&o, ">Schilderijen</option>");
+    put(&o, "<option value=illustratie"); put(&o, sel(weer, "illustratie")); put(&o, ">Tekeningen</option></select>");
+    qget(s.url, "titel", v, sizeof(v));
+    put(&o, "<label for=titel>Titel</label><input id=titel name=titel placeholder=\"Nu in de lucht\" autocomplete=off value=\"");
+    esc(e, sizeof(e), v); put(&o, e); put(&o, "\">");
+    qget(s.url, "decor", decor, sizeof(decor));
+    put(&o, "<label for=decor>Onderaan</label><select id=decor name=decor><option value=straat>Straat met huizen</option>");
+    put(&o, "<option value=effen"); put(&o, sel(decor, "effen")); put(&o, ">Niets (effen)</option></select>");
+    qget(s.url, "nacht", nacht, sizeof(nacht));
+    put(&o, "<label for=nacht>Donker 's nachts</label><select id=nacht name=nacht><option value=auto>Vanzelf (zonsondergang)</option>");
+    put(&o, "<option value=aan"); put(&o, sel(nacht, "aan")); put(&o, ">Altijd donker</option>");
+    put(&o, "<option value=uit"); put(&o, sel(nacht, "uit")); put(&o, ">Altijd licht</option></select>");
+
+    put(&o, "<details><summary>Adres van het beeld (gevorderd)</summary><label for=url>Adres</label><input id=url name=url value=\"");
     esc(e, sizeof(e), s.url);
     put(&o, e);
+    put(&o, "\"><input type=hidden name=url0 value=\"");
+    put(&o, e);
     put(&o,
-        "\"><small>Komt van de pagina /frame op de site (plaats, straal en titel zitten erin).</small></details>"
+        "\"><small>Pas je dit adres aan, dan geldt het in plaats van de weergave hierboven.</small></details>"
         "<button type=submit>Bewaren en herstarten</button></form></main>");
     httpd_resp_set_type(r, "text/html; charset=utf-8");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
@@ -169,7 +240,7 @@ static void restart_later(void *arg)
 
 static esp_err_t save(httpd_req_t *r)
 {
-    char body[800] = { 0 };
+    char body[2048] = { 0 }; // twee adressen (url en url0) plus de keuzes
     int got = 0;
     while (got < r->content_len && got < (int)sizeof(body) - 1) {
         int n = httpd_req_recv(r, body + got, sizeof(body) - 1 - got);
@@ -183,9 +254,42 @@ static esp_err_t save(httpd_req_t *r)
     field(body, "ssid2", ssid2, sizeof(ssid2));
     strlcpy(s.ssid, ssid[0] ? ssid : ssid2, sizeof(s.ssid)); // gekozen netwerk, anders de getypte naam
     field(body, "pass", s.pass, sizeof(s.pass));
-    char url[256] = "";
+    char url[256] = "", url0[256] = "";
     field(body, "url", url, sizeof(url));
-    if (!strncmp(url, "https://", 8) || !strncmp(url, "http://", 7)) strlcpy(s.url, url, sizeof(s.url));
+    field(body, "url0", url0, sizeof(url0));
+    bool okurl = !strncmp(url, "https://", 8) || !strncmp(url, "http://", 7);
+    if (okurl && strcmp(url, url0)) {
+        strlcpy(s.url, url, sizeof(s.url)); // adres zelf aangepast
+    } else {
+        // Adres opbouwen uit de keuzes; zelfde server en pad als nu
+        char base[256], plaats[96], oldp[96], straal[8], weer[16], titel[96], decor[12], nacht[8], lat[16], lon[16];
+        strlcpy(base, s.url[0] ? s.url : DEFAULT_URL, sizeof(base));
+        char *qm = strchr(base, '?');
+        if (qm) *qm = 0;
+        field(body, "plaats", plaats, sizeof(plaats));
+        field(body, "straal", straal, sizeof(straal));
+        field(body, "weergave", weer, sizeof(weer));
+        field(body, "titel", titel, sizeof(titel));
+        field(body, "decor", decor, sizeof(decor));
+        field(body, "nacht", nacht, sizeof(nacht));
+        qget(s.url, "plaats", oldp, sizeof(oldp));
+        qget(s.url, "lat", lat, sizeof(lat));
+        qget(s.url, "lon", lon, sizeof(lon));
+        char nu[256];
+        strlcpy(nu, base, sizeof(nu));
+        // Zelfde plaats als voorheen: de exacte coördinaten houden; anders zoekt de server de plaats op
+        if (!strcasecmp(plaats, oldp) && lat[0] && lon[0]) { qput(nu, sizeof(nu), "lat", lat); qput(nu, sizeof(nu), "lon", lon); }
+        qput(nu, sizeof(nu), "plaats", plaats);
+        qput(nu, sizeof(nu), "straal", straal);
+        if (strcmp(weer, "foto")) qput(nu, sizeof(nu), "weergave", weer);
+        qput(nu, sizeof(nu), "titel", titel);
+        if (!strcmp(decor, "effen")) qput(nu, sizeof(nu), "decor", decor);
+        if (strcmp(nacht, "auto")) qput(nu, sizeof(nu), "nacht", nacht);
+        qput(nu, sizeof(nu), "w", "1024");
+        qput(nu, sizeof(nu), "h", "600");
+        if (plaats[0]) strlcpy(s.url, nu, sizeof(s.url));
+    }
+    ESP_LOGI(TAG, "beeld: %s", s.url);
     settings_save(&s);
     ESP_LOGI(TAG, "wifi bewaard: %s", s.ssid);
     httpd_resp_set_type(r, "text/html; charset=utf-8");

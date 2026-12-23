@@ -1,6 +1,8 @@
 # Directory Update Log
 
 ## 2026-12-23
+* **Fix**: Firmware 1.5.4: no more flicker each minute: frame decoded into memory, photos blitted there, then shown once (`display_decode_frame` / `display_present`); photo download timeout 5 s.
+* **Update**: Setup portal also sets place, radius, view, title, decor and night mode; it builds the frame URL (`plaats` without lat/lon when the place changed). `/api/frame` geocodes `plaats` when lat/lon are missing (Open-Meteo, BE then NL first, "Mol, Nederland" picks the country; cached a day).
 * **Fix**: Firmware 1.5.3: setup page stopped after "Ander netwerk" on Bram's iPhone (16 small chunks); now built in one buffer and sent at once with Content-Length, longer send timeout, send result logged.
 * **Fix**: Firmware 1.5.2: setup portal lists found networks as radio buttons (a datalist showed nothing on Bram's phone), "Ander netwerk" field, /scan to search again, scan retried once at start and its result logged.
 

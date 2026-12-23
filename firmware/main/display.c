@@ -145,6 +145,41 @@ uint8_t *display_jpeg_buffer(size_t *capacity)
     return in_buf;
 }
 
+// Uitpakken in het geheugen (out_buf) zonder het al te tonen: zo kunnen de foto's er eerst in (display_blit),
+// en verschijnt het beeld in één keer (display_present). Eerst tonen en dan de foto's erop plakken gaf geflikker.
+esp_err_t display_decode_frame(size_t len)
+{
+    jpeg_decode_picture_info_t info;
+    esp_err_t err = jpeg_decoder_get_info(in_buf, len, &info);
+    if (err != ESP_OK) { ESP_LOGW(TAG, "geen geldige jpg (%s)", esp_err_to_name(err)); return err; }
+    if (info.width != APP_W || info.height > OUT_ROWS) {
+        ESP_LOGW(TAG, "verkeerde beeldgrootte %ux%u", (unsigned)info.width, (unsigned)info.height);
+        return ESP_ERR_INVALID_SIZE;
+    }
+    const jpeg_decode_cfg_t cfg = { .output_format = JPEG_DECODE_OUT_FORMAT_RGB565, .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_BGR };
+    uint32_t out_size = 0;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    err = jpeg_decoder_process(jpgd, &cfg, in_buf, len, out_buf, out_cap, &out_size);
+    if (err == ESP_OK) {
+        esp_cache_msync(out_buf, out_cap, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+        int rows = info.height < APP_H ? info.height : APP_H;
+        last_bytes = (size_t)APP_W * rows * 2;
+    }
+    xSemaphoreGive(lock);
+    if (err != ESP_OK) ESP_LOGW(TAG, "uitpakken mislukt: %s", esp_err_to_name(err));
+    return err;
+}
+
+void display_present(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    if (fb && last_bytes) {
+        memcpy(fb, out_buf, last_bytes);
+        esp_cache_msync(fb, (size_t)APP_W * APP_H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    }
+    xSemaphoreGive(lock);
+}
+
 esp_err_t display_show_buffer(size_t len)
 {
     jpeg_decode_picture_info_t info;
@@ -317,12 +352,9 @@ void display_blit(const uint16_t *px, int stride, int w, int h, int x, int y)
     if (!fb || x < 0 || y < 0 || x + w > APP_W || y + h > APP_H) return;
     xSemaphoreTake(lock, portMAX_DELAY);
     uint16_t *last = (uint16_t *)out_buf; // ook in het laatste beeld, zodat de foto blijft na de helderheidsbalk
-    for (int r = 0; r < h; r++) {
-        memcpy(fb + (y + r) * APP_W + x, px + r * stride, w * 2);
-        memcpy(last + (y + r) * APP_W + x, px + r * stride, w * 2);
-    }
+    // Alleen in het beeld in het geheugen; display_present zet alles in één keer op het scherm
+    for (int r = 0; r < h; r++) memcpy(last + (y + r) * APP_W + x, px + r * stride, w * 2);
     // out_buf wordt straks weer door de decoder (DMA) beschreven: geen vuile cachelijnen laten staan
     esp_cache_msync(out_buf, out_cap, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-    esp_cache_msync(fb, (size_t)APP_W * APP_H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     xSemaphoreGive(lock);
 }

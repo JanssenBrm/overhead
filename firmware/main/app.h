@@ -32,7 +32,9 @@ void display_busy(int x, int y);                 // klein teken waar getikt werd
 void display_progress(int percent);              // voortgangsbalk tijdens een update (plek zoals op de server)
 uint8_t *display_alloc(size_t size, bool input, size_t *cap); // buffer voor de jpg-decoder
 esp_err_t display_decode(const uint8_t *in, size_t len, uint8_t *out, size_t out_cap, int *w, int *h, int *stride);
-void display_blit(const uint16_t *px, int stride, int w, int h, int x, int y); // pixels op x,y in het beeld
+void display_blit(const uint16_t *px, int stride, int w, int h, int x, int y); // pixels op x,y in het beeld (in het geheugen)
+esp_err_t display_decode_frame(size_t len); // beeld uitpakken zonder het te tonen
+void display_present(void);                  // het beeld in het geheugen (met foto's) in één keer tonen
 
 // photo.c (foto van Planespotters.net op de detailpagina, uit de header X-Photo)
 void photo_show(const char *hdr); // NULL = geen foto op dit beeld

@@ -36,7 +36,7 @@ static size_t download(const char *url)
     esp_http_client_config_t c = {
         .url = url,
         .crt_bundle_attach = esp_crt_bundle_attach,
-        .timeout_ms = 10000,
+        .timeout_ms = 5000, // het beeld wacht op de foto's: niet te lang
         .user_agent = APP_UA,
     };
     esp_http_client_handle_t h = esp_http_client_init(&c);

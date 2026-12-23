@@ -430,7 +430,7 @@ async function context(q, { paintFor } = {}) {
   const H = clamp(Math.round(Number(q.h) || 600), 200, 2400);
   const lat = Number(q.lat ?? 51.2387), lon = Number(q.lon ?? 5.1159);
   const radius = clamp(Number(q.straal ?? q.radius) || 40, 5, 250);
-  const place = String(q.plaats ?? (q.lat ? "" : "Dessel")).slice(0, 40);
+  const place = String(q.plaats ?? (q.lat ? "" : "Dessel")).split(",")[0].trim().slice(0, 40); // "Mol, Nederland" -> "Mol"
   const title = String(q.titel || "Nu in de lucht").slice(0, 60);
   // Standaard foto's (Planespotters.net); firmware ouder dan 1.4.0 kan geen foto's op het overzicht zetten
   let view = ["illustratie", "schilderij"].includes(q.weergave) ? q.weergave : "foto";
@@ -1373,11 +1373,40 @@ async function render(q) {
   return { ...out, W: c.W, H: c.H, night: c.night, count: c.data.error ? 0 : c.list.length, error: !!c.data.error, hs, page, photos: c.photos };
 }
 
+// Plaatsnaam -> coördinaten (Open-Meteo geocoding), eerst in België en Nederland; een dag onthouden
+const placeCache = new Map();
+async function placeCoords(name) {
+  const key = name.trim().toLowerCase().slice(0, 60);
+  if (!key) return null;
+  const hit = placeCache.get(key);
+  if (hit && Date.now() - hit.at < 86400000) return hit.v;
+  let v = null;
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(key.split(",")[0])}&count=10&language=nl&format=json`, { signal: AbortSignal.timeout(4000) });
+    const j = await r.json();
+    const res = j.results || [];
+    // "Mol, Nederland": dan dat land; anders België, dan Nederland, dan de eerste
+    const want = key.includes(",") ? key.split(",").slice(1).join(",").trim() : "";
+    const best = (want && res.find((p) => [p.country, p.admin1, p.admin2].some((x) => String(x || "").toLowerCase().startsWith(want)))) ||
+      res.find((p) => p.country_code === "BE") || res.find((p) => p.country_code === "NL") || res[0];
+    if (best) v = { lat: Math.round(best.latitude * 1e4) / 1e4, lon: Math.round(best.longitude * 1e4) / 1e4 };
+  } catch (e) {
+    console.warn("plaats opzoeken", key, String(e));
+  }
+  placeCache.set(key, { at: Date.now(), v });
+  return v;
+}
+
 export default async function handler(req, res) {
   try {
     const ua = String(req.headers?.["user-agent"] || "");
     const fw = /overhead-scherm\/([\w.\-]{1,20})/.exec(ua)?.[1];
     const q = { ...(req.query || {}), _fw: fw };
+    // Alleen een plaatsnaam (zo stelt het instelportaal van het scherm het in): coördinaten zelf opzoeken
+    if ((q.lat == null || q.lon == null) && q.plaats) {
+      const g = await placeCoords(String(q.plaats));
+      if (g) { q.lat = g.lat; q.lon = g.lon; }
+    }
     const out = await render(q);
     const fmt = String(q.format || "png").toLowerCase();
     res.setHeader("X-Night", out.night ? "1" : "0");

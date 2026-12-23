@@ -277,7 +277,10 @@ static void frame_task(void *arg)
         bool night = false;
         int bright = -1;
         size_t len = fetch(&refresh, &night, &bright);
-        if (len && display_show_buffer(len) == ESP_OK) {
+        // Eerst het hele beeld met de foto's in het geheugen opbouwen, dan in één keer tonen (anders flikkert het)
+        if (len && display_decode_frame(len) == ESP_OK) {
+            photo_show(rep.photo[0] ? rep.photo : NULL);
+            display_present();
             if (!shown) {
                 improv_set_state(4, cfg.url);
                 // Deze versie werkt (wifi, server, scherm): na een update niet terugdraaien
@@ -285,7 +288,6 @@ static void frame_task(void *arg)
             }
             shown = true;
             fails = 0;
-            photo_show(rep.photo[0] ? rep.photo : NULL);
             srv_bright = bright;
             srv_night = night;
             apply_brightness();
