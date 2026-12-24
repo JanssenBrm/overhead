@@ -37,7 +37,7 @@ Uses [adsb](/lib/adsb.md), [art](/lib/art.md), [sky + scenery](/lib/scenery.md),
 | Header | Meaning |
 |--------|---------|
 | `X-Night` | `1` at night |
-| `X-Refresh` | seconds until next fetch: 60 by day, 900 at night, 30 on error, page-specific otherwise |
+| `X-Refresh` | seconds until next fetch: 60 (day and night), 30 on error, page-specific otherwise |
 | `X-Brightness` | backlight 0–100: day 45 (60 with alert), night 3 (8 with alert) |
 | `X-Aircraft` | aircraft count |
 | `X-Page` | rendered page name |

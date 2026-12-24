@@ -1390,8 +1390,8 @@ export default async function handler(req, res) {
     const out = await render(q);
     const fmt = String(q.format || "png").toLowerCase();
     res.setHeader("X-Night", out.night ? "1" : "0");
-    // 's Nachts staat het scherm gedimd: om het kwartier volstaat, dat spaart rekentijd en dataverkeer
-    res.setHeader("X-Refresh", out.error ? "30" : out.page !== "overzicht" ? String(out.refresh) : out.night ? "900" : "60");
+    // Ook 's nachts elke minuut: met een kwartier leek het scherm vast te hangen (de klok stond stil)
+    res.setHeader("X-Refresh", out.error ? "30" : out.page !== "overzicht" ? String(out.refresh) : "60");
     res.setHeader("X-Page", out.page);
     if (out.hs) res.setHeader("X-Hotspots", out.hs);
     res.setHeader("X-Aircraft", String(out.count));

@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-24
+* **Update**: Refresh every minute at night too (was 900 s); the clock looked frozen in the evening.
+
 ## 2026-12-23
 * **Update**: One field for place or address (`plaats=Kerkstraat 12, Mol`): `lib/geo.js`, firmware 1.5.5, "Zoek als adres" button on the website and /installeer. Fixed uninitialised form fields and a too small decode buffer in the setup portal; URL limit 256 -> 384.
 * **Fix**: Firmware 1.5.4: no more flicker each minute: frame decoded into memory, photos blitted there, then shown once (`display_decode_frame` / `display_present`); photo download timeout 5 s.
