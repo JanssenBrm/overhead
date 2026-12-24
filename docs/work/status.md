@@ -10,6 +10,8 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-23T10:00:00Z }
 - Docs bundle created (this directory).
 
 # Open issues
+- Firmware: when wifi drops after a frame was shown, the last frame stays up with no message (`frame_task`, `!shown`).
+- Watch Vercel Active CPU (Hobby 4 h/month): about 2 h per screen at one frame a minute, measured locally.
 - Firmware 1.5.4 (single-pass display against flicker, view settings in the portal) and 1.5.5 (address field) are not yet
   confirmed on the screen.
 

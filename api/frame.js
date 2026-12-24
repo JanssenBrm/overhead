@@ -45,7 +45,18 @@ for (const [k, f] of Object.entries(FONT_FILES)) {
   const b = readFileSync(fontPath(f));
   OT[k] = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 }
-const textW = (s, font, size) => OT[font].getAdvanceWidth(String(s), size);
+// De breedte groeit recht evenredig met de lettergrootte: elke tekst maar één keer meten en onthouden.
+// De opmaak probeert tientallen indelingen met dezelfde teksten; telkens opnieuw meten was de helft van de rekentijd.
+const widths = new Map();
+const textW = (s, font, size) => {
+  const key = `${font}|${s}`;
+  let w = widths.get(key);
+  if (w === undefined) {
+    if (widths.size > 5000) widths.clear();
+    widths.set(key, (w = OT[font].getAdvanceWidth(String(s), 1000) / 1000));
+  }
+  return w * size;
+};
 const FAMILY = { sans: "Geist", mono: "Geist Mono" };
 const fontAttrs = (font) => `font-family="${font.startsWith("mono") ? FAMILY.mono : FAMILY.sans}" font-weight="${font.slice(-3)}"`;
 
@@ -1434,13 +1445,13 @@ export default async function handler(req, res) {
       res.status(200).send(buf);
       return;
     }
-    const png = rendered.asPng();
     if (fmt === "jpg" || fmt === "jpeg") {
       res.setHeader("Content-Type", "image/jpeg");
-      let img = sharp(png);
+      // Rechtstreeks uit de pixels: eerst een png maken en weer uitpakken kostte veel rekentijd
+      let img = sharp(rendered.pixels, { raw: { width: rendered.width, height: rendered.height, channels: 4 } }).removeAlpha();
       if (q._fw && !out.night) {
         // Kleurcurve voor het scherm (zie GAMMA): op de ruwe pixels
-        const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
         for (let i = 0; i < data.length; i++) data[i] = LUT[data[i]];
         img = sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
       }
@@ -1448,7 +1459,7 @@ export default async function handler(req, res) {
       return;
     }
     res.setHeader("Content-Type", "image/png");
-    res.status(200).send(png);
+    res.status(200).send(rendered.asPng());
   } catch (e) {
     console.error("frame", String(e && e.stack || e));
     res.setHeader("Cache-Control", "no-store");
