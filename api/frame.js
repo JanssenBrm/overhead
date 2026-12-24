@@ -65,6 +65,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const n = (v) => (Math.round(v * 100) / 100).toString();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const nf = new Intl.NumberFormat("nl-BE");
+// Hoogte in meter (de bronnen geven voet): op 50 m, laag bij de grond op 10 m
+const metres = (ft) => { const m = ft * 0.3048, r = m < 1000 ? 10 : 50; return `${nf.format(Math.round(m / r) * r)} m`; };
 
 // Warm papiergrijs voor het scherm in de lijst, en een menging van twee hexkleuren
 const PAPER = "#cdc5b6";
@@ -226,7 +228,7 @@ function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
     const nfs = fs * 1.08, star = b ? nfs * 1.05 : 0;
     const route = routeText(a, 118 * u, fs * 0.92); // lange stadsnamen: dan de luchthavencodes
     const [tk] = motion(a), afs = fs * 0.86;
-    const alt = a.onGround ? "aan de grond" : a.alt == null ? "" : `${nf.format(Math.round(a.alt / 100) * 100)} ft`;
+    const alt = a.onGround ? "aan de grond" : a.alt == null ? "" : metres(a.alt);
     const over = a.dist != null && a.dist < 2.5, ap = a.bearing != null && a.dist != null ? approach(a) : null;
     const dist = a.dist == null ? "" : over ? "boven" : `${km(a.dist)} km`, dfs = fs * 0.78;
     const rose = a.bearing != null || over ? fs * 2.35 : 0;
@@ -283,7 +285,7 @@ function measure(a, k, u, maxCap, theme, side = false, aspect = 1.5) {
   }
   // Hoogte en stijgen/dalen/cruise
   const [tk, tl] = motion(a);
-  const alt = a.onGround || a.alt == null ? "" : `${nf.format(Math.round(a.alt / 25) * 25)} ft`;
+  const alt = a.onGround || a.alt == null ? "" : metres(a.alt);
   const pillW = textW(tl, "sans500", fs * 0.88) + fs * 1.55;
   const altW = alt ? textW(alt, "mono400", fs * 0.92) + fs * 0.45 : 0;
   lines.push({ kind: "meta", h: fs * 1.45, w: altW + pillW, alt, altW, tk, tl, pillW, fs });
@@ -733,7 +735,7 @@ async function pageDetail(c, hex) {
   const fx = phX + phW + 28 * u, fW = Rm - fx;
   const [tk, tl] = motion(a);
   const facts = [
-    ["Hoogte", a.onGround ? "aan de grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 25) * 25)} ft` : "onbekend", a.onGround ? ink : theme[tk], a.onGround || a.alt == null ? "" : `${nf.format(Math.round((a.alt * 0.3048) / 50) * 50)} m · ${tl}`],
+    ["Hoogte", a.onGround ? "aan de grond" : a.alt != null ? metres(a.alt) : "onbekend", a.onGround ? ink : theme[tk], a.onGround || a.alt == null ? "" : `${nf.format(Math.round(a.alt / 25) * 25)} ft · ${tl}`],
     ["Snelheid", a.gs != null ? `${nf.format(Math.round(a.gs * 1.852))} km/u` : "onbekend", ink, a.gs != null ? `${Math.round(a.gs)} knopen` : ""],
     ["Spanwijdte × lengte", `${String(a.sp.span).replace(".", ",")} × ${String(a.sp.len).replace(".", ",")} m`, ink, ""],
   ];
@@ -1002,7 +1004,7 @@ async function pageDetailClassic(c, hex) {
   const [tk, tl] = motion(a);
   const elev = a.alt != null && a.dist > 0 ? Math.round((Math.atan2(a.alt * 0.3048, a.dist * 1000) * 180) / Math.PI) : null;
   const facts = [
-    ["Hoogte", a.onGround ? "aan de grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 25) * 25)} ft · ${nf.format(Math.round((a.alt * 0.3048) / 50) * 50)} m` : "onbekend"],
+    ["Hoogte", a.onGround ? "aan de grond" : a.alt != null ? `${metres(a.alt)} · ${nf.format(Math.round(a.alt / 25) * 25)} ft` : "onbekend"],
     ["Snelheid", a.gs != null ? `${nf.format(Math.round(a.gs * 1.852))} km/u` : "onbekend"],
     ["Kijk naar", a.dist < 2.5 ? "recht boven je" : `${windName(a.bearing)}${elev != null ? `, ${elev}° boven de horizon` : ""}`],
     ["Afstand", `${km(a.dist)} km · ${tl}`],
@@ -1133,7 +1135,7 @@ async function photoGrid(c, parts, area) {
     while (textW(line, "sans500", lfs) > cardW && lfs > 10.5 * u) lfs -= 0.5 * u;
     parts.push(`<text x="${x}" y="${n(ty + lfs)}" ${fontAttrs("sans500")} font-size="${n(lfs)}" fill="${theme.ink}">${esc(line)}</text>`);
     ty += lfs + 6 * u;
-    const alt = a.onGround ? "aan de grond" : a.alt != null ? `${nf.format(Math.round(a.alt / 100) * 100)} ft` : "";
+    const alt = a.onGround ? "aan de grond" : a.alt != null ? metres(a.alt) : "";
     const where = a.dist != null ? `${km(a.dist)} km ${a.bearing != null ? windName(a.bearing) : ""}`.trim() : "";
     let meta = [alt, where].filter(Boolean).join(" · "), mfs = 12.5 * u;
     if (b) meta = `${b.label} · ${meta}`;
@@ -1204,7 +1206,7 @@ async function pageRadar(c) {
     parts.push(`<g transform="translate(${n(x)} ${n(y)}) rotate(${Math.round(a.track ?? 0)}) scale(${n(sz)})"><path d="M0 -9 6 7 0 3.5 -6 7Z" fill="${col}" stroke="${c.night ? "#0a1430" : "#fff"}" stroke-width="1.3"/></g>`);
     const name = a.callsign || a.reg || a.hex.toUpperCase();
     parts.push(`<text x="${n(x + 10 * u)}" y="${n(y - 6 * u)}" ${fontAttrs("mono500")} font-size="${n(11 * u)}" fill="${theme.ink}">${esc(name)}</text>`);
-    if (a.alt != null && !a.onGround) parts.push(`<text x="${n(x + 10 * u)}" y="${n(y + 7 * u)}" ${fontAttrs("mono400")} font-size="${n(10 * u)}" fill="${theme.muted}">${nf.format(Math.round(a.alt / 100) * 100)} ft</text>`);
+    if (a.alt != null && !a.onGround) parts.push(`<text x="${n(x + 10 * u)}" y="${n(y + 7 * u)}" ${fontAttrs("mono400")} font-size="${n(10 * u)}" fill="${theme.muted}">${metres(a.alt)}</text>`);
     c.hs.unshift({ id: a.hex, x: x - 22 * u, y: y - 22 * u, w: 90 * u, h: 44 * u });
   }
   // Rechts: titel en de lijst, dichtstbij eerst
@@ -1235,7 +1237,7 @@ async function pageRadar(c) {
     let m = a.sp.model + (a._by ? ` · foto ${a._by}` : "");
     while (textW(m, "sans400", 12.5 * u) > lr - tx0 - 80 * u && m.length > 4) m = m.slice(0, -2) + "…";
     parts.push(`<text x="${n(tx0)}" y="${n(y + 28 * u)}" ${fontAttrs("sans400")} font-size="${n(12.5 * u)}" fill="${theme.muted}">${esc(m)}</text>`);
-    if (a.alt != null && !a.onGround) parts.push(`<text x="${n(lr)}" y="${n(y + 28 * u)}" text-anchor="end" ${fontAttrs("mono400")} font-size="${n(12 * u)}" fill="${theme.muted}">${nf.format(Math.round(a.alt / 100) * 100)} ft</text>`);
+    if (a.alt != null && !a.onGround) parts.push(`<text x="${n(lr)}" y="${n(y + 28 * u)}" text-anchor="end" ${fontAttrs("mono400")} font-size="${n(12 * u)}" fill="${theme.muted}">${metres(a.alt)}</text>`);
     c.hs.unshift({ id: a.hex, x: lx - 6 * u, y: y - 6 * u, w: lr - lx + 12 * u, h: rowH });
     y += rowH;
   });

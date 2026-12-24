@@ -666,6 +666,8 @@ return { scenery, defs, bandHeight, sunPosition, moonAge };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const nf = new Intl.NumberFormat("nl-BE");
+// Hoogte in meter (de bronnen geven voet): op 50 m, laag bij de grond op 10 m
+const metres = (ft) => { const m = ft * 0.3048, r = m < 1000 ? 10 : 50; return `${nf.format(Math.round(m / r) * r)} m`; };
 
 /* ---------- Instellingen: URL-parameters > opgeslagen > standaard ---------- */
 const DEFAULTS = { title: "", place: "Dessel", lat: 51.2387, lon: 5.1159, radius: 40, view: "schilderij", night: "auto" };
@@ -817,7 +819,7 @@ function motion(a) {
 }
 function altLine(a) {
   if (a.onGround || a.alt == null) return motion(a);
-  return `${nf.format(Math.round(a.alt / 25) * 25)} ft, ${motion(a)}`;
+  return `${metres(a.alt)}, ${motion(a)}`;
 }
 const TICON = {
   climb: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 9.5 2.5M4.5 2.5h5v5"/></svg>',
@@ -1032,7 +1034,7 @@ function openLog() {
   const big = pick((e) => e.len || 0), high = pick((e) => e.maxAlt || 0), close = pick((e) => -e.dist);
   $("logrecords").innerHTML = today.length ? [
     ["Grootste", big && `${esc(big.model)} · ${esc(big.cs)}`],
-    ["Hoogste", high && `${nf.format(Math.round((high.maxAlt || 0) / 100) * 100)} ft · ${esc(high.cs)}`],
+    ["Hoogste", high && `${metres(high.maxAlt || 0)} · ${esc(high.cs)}`],
     ["Dichtstbij", close && `${close.dist.toFixed(1).replace(".", ",")} km · ${esc(close.cs)} om ${hhmm(close.t)}`],
   ].map(([l, v]) => `<div><span>${l}</span><span>${v || "—"}</span></div>`).join("") : "";
   $("logrows").innerHTML = today.sort((a, b) => b.t - a.t).map((e) => `<tr>
@@ -1158,7 +1160,7 @@ function render(data) {
       : Illustrate.draw(a, a.sp, Math.max(k, minW / a.sp.len));
     return `<figure class="ac${shown.has(a.hex) ? "" : " new"}" style="--s:${s.toFixed(2)};margin:0">
       ${img}
-      <figcaption class="cap">${badgeHtml(a)}<b>${esc(name)}</b><span class="model">${esc(a.sp.model)}</span><span class="route">${esc(routeLine(a))}</span>${dirHtml(a)}<span class="meta">${a.onGround || a.alt == null ? "" : `<span class="alt">${nf.format(Math.round(a.alt / 25) * 25)} ft</span>`}${trendPill(a)}</span>${usePhotos && a.photo?.by ? `<span class="credit">foto <a href="${esc(a.photo.link)}" target="_blank" rel="noopener">${esc(a.photo.by)}</a></span>` : ""}</figcaption>
+      <figcaption class="cap">${badgeHtml(a)}<b>${esc(name)}</b><span class="model">${esc(a.sp.model)}</span><span class="route">${esc(routeLine(a))}</span>${dirHtml(a)}<span class="meta">${a.onGround || a.alt == null ? "" : `<span class="alt">${metres(a.alt)}</span>`}${trendPill(a)}</span>${usePhotos && a.photo?.by ? `<span class="credit">foto <a href="${esc(a.photo.link)}" target="_blank" rel="noopener">${esc(a.photo.by)}</a></span>` : ""}</figcaption>
     </figure>`;
   }).join("");
 

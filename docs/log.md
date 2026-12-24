@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-24
+* **Update**: Altitudes in metres everywhere (screen and website); the detail card keeps feet as small secondary text.
 * **Update**: Frame render CPU cut from ~500 to ~170 ms (6 aircraft): text widths cached, no PNG round trip for jpg. Needed because one screen at 1/min is 43 200 frames a month and Vercel Hobby includes 4 CPU-hours.
 * **Update**: Refresh every minute at night too (was 900 s); the clock looked frozen in the evening.
 
